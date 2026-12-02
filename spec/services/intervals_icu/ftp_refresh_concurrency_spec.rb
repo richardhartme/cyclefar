@@ -5,6 +5,9 @@ RSpec.describe "CYF-83 FTP refresh concurrency", type: :model do
   uses_transaction "serializes two FTP changes without an older upload winning"
   uses_transaction "finishes FTP refresh before plan deletion and never recreates deleted events"
 
+  # The factory plan runs 7 Sep to 29 Nov 2026; keep today's workout inside it.
+  before { travel_to Date.new(2026, 9, 14) }
+
   before do
     @user = create(:user)
     @profile = create(:rider_profile, user: @user, ftp_watts: 260, intervals_icu_api_key: "test-key")
