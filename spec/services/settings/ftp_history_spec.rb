@@ -1,6 +1,9 @@
 require "rails_helper"
 
 RSpec.describe Settings::FtpHistory do
+  # The factory plan runs 7 Sep to 29 Nov 2026; keep its workouts near today.
+  before { travel_to Date.new(2026, 9, 14) }
+
   let(:profile) { create(:rider_profile, ftp_watts: 280) }
   let!(:older) { create(:ftp_reading, rider_profile: profile, ftp_watts: 250, effective_on: Date.current - 10) }
   let!(:newest) { create(:ftp_reading, rider_profile: profile, ftp_watts: 280, effective_on: Date.current - 2) }

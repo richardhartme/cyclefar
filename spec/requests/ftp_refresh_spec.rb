@@ -1,6 +1,9 @@
 require "rails_helper"
 
 RSpec.describe "FTP changes refresh Intervals.icu", type: :request do
+  # The factory plan runs 7 Sep to 29 Nov 2026; keep today's workout inside it.
+  before { travel_to Date.new(2026, 9, 14) }
+
   let(:user) { create(:user) }
   let!(:profile) { create(:rider_profile, user: user, ftp_watts: 260, intervals_icu_api_key: "test-key") }
   let!(:reading) { create(:ftp_reading, rider_profile: profile, ftp_watts: 260, effective_on: Date.current - 2) }

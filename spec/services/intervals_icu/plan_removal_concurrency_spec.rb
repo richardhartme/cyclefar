@@ -3,6 +3,9 @@ require "rails_helper"
 RSpec.describe "CYF-79 sync and plan removal", type: :model do
   uses_transaction "finishes an in-flight sync before deleting its events and plan"
 
+  # The factory plan runs 7 Sep to 29 Nov 2026; keep today's workout inside it.
+  before { travel_to Date.new(2026, 9, 14) }
+
   it "finishes an in-flight sync before deleting its events and plan" do
     user = create(:user)
     create(:rider_profile, user: user, intervals_icu_api_key: "test-key")
