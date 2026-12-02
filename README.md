@@ -28,12 +28,12 @@ for how plans are built and adapted.
 
 ## Local setup
 
-Requires Ruby **4.0.6**, Bundler, libvips and PostgreSQL **17+** (with `psql` and `pg_dump`
+Requires Ruby **4.0.10**, Bundler, libvips and PostgreSQL **17+** (with `psql` and `pg_dump`
 on `PATH`, and a role that can create databases). Set `PGHOST`, `PGPORT`, `PGUSER` and
 `PGPASSWORD` if needed.
 
 ```sh
-rbenv install -s 4.0.6
+rbenv install -s 4.0.10
 bundle install
 bin/rails db:create db:schema:load   # first time only
 bin/setup --skip-server
