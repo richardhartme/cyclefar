@@ -9,7 +9,7 @@ These references informed the initial V1 rules and integration design. They are 
 - Rails maintenance policy: https://rubyonrails.org/maintenance
 - Rails 8.1 release notes: https://guides.rubyonrails.org/8_1_release_notes.html
 - Ruby downloads/releases: https://www.ruby-lang.org/en/downloads/
-  - Repository pin: Ruby 4.0.6 (`.ruby-version` and `Dockerfile`).
+  - Repository pin: Ruby 4.0.10 (`.ruby-version` and `Dockerfile`).
 
 ## Intervals.icu
 
