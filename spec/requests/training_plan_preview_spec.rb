@@ -147,6 +147,9 @@ RSpec.describe "Training plan preview", type: :request do
   end
 
   it "PLN-013 / CAL-001 / FTP-001 confirms the preview and renders a continuous persisted calendar" do
+    # Only workouts in the 14 days from today are structured (GEN-001), so today
+    # must fall within the plan.
+    travel_to Time.zone.local(2026, 9, 7, 12)
     submit_preview(plan_configuration)
     expect {
       post training_plan_path
