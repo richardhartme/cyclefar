@@ -35,4 +35,52 @@ RSpec.describe Planning::PlanCreator, type: :service do
     expect(future.reload).to be_structured
     expect(future.workout_steps).not_to be_empty
   end
+
+  it "PLN-013 / PLN-021 persists cycled intensity variation_keys so preview forecasts match materialised workouts" do
+    config = Planning::PlanConfiguration.new(
+      goal: "increase_ftp",
+      discipline: "road",
+      starts_on: start,
+      duration_mode: "custom",
+      custom_duration_weeks: 8,
+      ftp_watts: 260,
+      include_base: false,
+      progression_mode: "continuous",
+      availability: {
+        "1" => { enabled: "1", weekday: "1", duration_minutes: "90", intent: "threshold" },
+        "3" => { enabled: "1", weekday: "3", duration_minutes: "90", intent: "endurance" },
+        "5" => { enabled: "1", weekday: "5", duration_minutes: "90", intent: "vo2_max" }
+      })
+    preview = Planning::PlanBuilder.new(config).preview
+    allow(Workouts::Variations).to receive(:for_generation).and_call_original
+    allow(Workouts::Variations).to receive(:for_generation).with("endurance", current_key: "sustained").and_return("stepped_pyramid")
+
+    plan = described_class.new(config, user: user).create!
+
+    preview_by_date = preview.prescriptions.index_by(&:scheduled_on)
+    intensity_workouts = plan.planned_workouts.where(subtype: %w[threshold vo2_max]).order(:scheduled_on)
+    expect(intensity_workouts.map(&:variation_key)).to eq(
+      intensity_workouts.map { |workout| preview_by_date.fetch(workout.scheduled_on).variation_key })
+    expect(intensity_workouts.where(subtype: "threshold").pluck(:variation_key).first(5))
+      .to eq(%w[standard broken progressive pyramid standard])
+    expect(intensity_workouts.where(subtype: "vo2_max").pluck(:variation_key).first(5))
+      .to eq(%w[standard micro_intervals hard_start descending standard])
+
+    intensity_workouts.each do |workout|
+      Planning::WorkoutBuilder.new(plan, date: workout.scheduled_on).call if workout.outline?
+      expected = preview_by_date.fetch(workout.scheduled_on)
+      workout.reload
+      expect(workout).to be_structured
+      expect(workout.variation_key).to eq(expected.variation_key)
+      expect(workout.name).to eq(expected.name)
+      expect(workout.workout_steps.map { |step| Workouts::StepDefinition.from(step).to_h })
+        .to eq(expected.definition.steps.map(&:to_h))
+    end
+
+    horizon_endurance = plan.planned_workouts.structured.where(subtype: "endurance").order(:scheduled_on)
+    expect(horizon_endurance).not_to be_empty
+    expect(horizon_endurance.pluck(:variation_key)).to all(eq("stepped_pyramid"))
+    future_endurance = plan.planned_workouts.outline.where(subtype: "endurance")
+    expect(future_endurance.pluck(:variation_key)).to all(eq("sustained"))
+  end
 end

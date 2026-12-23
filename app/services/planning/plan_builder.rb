@@ -30,6 +30,7 @@ module Planning
 
     def build_prescriptions
       interval_ordinals = Hash.new(0)
+      archetype_ordinals = Hash.new(0)
       opener_on = @configuration.event? ? @configuration.ends_on - 1 : nil
       prescriptions = []
       (@configuration.starts_on..@configuration.ends_on).each do |date|
@@ -47,6 +48,7 @@ module Planning
 
         recovery = recovery_week?(date)
         subtype, level, duration, reason_codes = normal_attributes(slot, phase, date, interval_ordinals, recovery)
+        variation_key = variation_key_for(subtype, reason_codes, archetype_ordinals)
         prescriptions << Prescription.new(
           scheduled_on: date,
           kind: "workout",
@@ -54,6 +56,7 @@ module Planning
           subtype: subtype,
           duration_minutes: duration,
           progression_level: level,
+          variation_key: variation_key,
           phase: phase.kind,
           recovery_week: recovery,
           reason_codes: reason_codes)
@@ -134,6 +137,18 @@ module Planning
       PhaseProgression.level(date: date, kind: phase.kind, starts_on: phase.starts_on, ends_on: phase.ends_on)
     end
 
+    def variation_key_for(subtype, reason_codes, archetype_ordinals)
+      key = subtype.to_s
+      if Training::Rules::INTENSITY_SUBTYPES.include?(key) && !reason_codes.include?("taper_reduced_intensity")
+        keys = Workouts::Variations.keys_for(key)
+        ordinal = archetype_ordinals[key]
+        archetype_ordinals[key] += 1
+        keys[ordinal % keys.length]
+      else
+        Workouts::Variations.default_key(key)
+      end
+    end
+
     def evaluate(prescription)
       return prescription unless prescription.executable?
 
@@ -142,7 +157,7 @@ module Planning
         subtype: prescription.subtype,
         duration_minutes: prescription.duration_minutes,
         progression_level: prescription.progression_level || 1,
-        variation_key: (Workouts::Variations.default_key(prescription.subtype) unless prescription.kind == "opener"),
+        variation_key: (prescription.variation_key || Workouts::Variations.default_key(prescription.subtype) unless prescription.kind == "opener"),
         phase: prescription.phase,
         load_adjustments: prescription.reason_codes.include?("taper_reduced_intensity") ?
           { "main_set_factor" => @taper.early_long?(prescription.scheduled_on) ? Rules::LONG_TAPER_WORK_FACTOR : Rules::TAPER_WORK_FACTOR } : {})
@@ -154,6 +169,7 @@ module Planning
       prescription.with(
         subtype: definition.subtype,
         progression_level: definition.progression_level,
+        variation_key: definition.variation_key,
         name: definition.name,
         purpose: definition.purpose,
         main_set_summary: definition.main_set_summary,

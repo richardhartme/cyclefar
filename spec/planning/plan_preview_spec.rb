@@ -172,6 +172,59 @@ RSpec.describe Planning::PlanBuilder do
     end
   end
 
+  it "PLN-021 cycles intensity archetypes deterministically by per-subtype chronological ordinal" do
+    schedule = availability(
+      1 => [ 90, "tempo" ],
+      2 => [ 90, "sweet_spot" ],
+      3 => [ 90, "threshold" ],
+      4 => [ 90, "vo2_max" ],
+      6 => [ 90, "endurance" ])
+    plan = preview(
+      duration_mode: "custom",
+      custom_duration_weeks: 6,
+      progression_mode: "hard_recovery_cycle",
+      hard_weeks_before_recovery: 3,
+      availability: schedule)
+
+    expected_cycles = {
+      "tempo" => %w[standard surges broken pyramid standard],
+      "sweet_spot" => %w[standard bursts progressive broken standard],
+      "threshold" => %w[standard broken progressive pyramid standard],
+      "vo2_max" => %w[standard micro_intervals hard_start descending standard]
+    }
+    expected_cycles.each do |subtype, expected_keys|
+      items = plan.prescriptions.select { |item| item.subtype == subtype }
+      expect(items.map { |item| item.definition.variation_key }).to eq(expected_keys)
+    end
+
+    endurance_keys = plan.prescriptions.select { |item| item.subtype == "endurance" }.map { |item| item.definition.variation_key }
+    expect(endurance_keys).to all(eq("sustained"))
+    repeated = preview(
+      duration_mode: "custom",
+      custom_duration_weeks: 6,
+      progression_mode: "hard_recovery_cycle",
+      hard_weeks_before_recovery: 3,
+      availability: schedule)
+    expect(repeated.prescriptions).to eq(plan.prescriptions)
+  end
+
+  it "PLN-021 cycles archetypes per selected subtype for broad intervals slots" do
+    plan = preview(
+      goal: "improve_climbing",
+      include_base: false,
+      duration_mode: "custom",
+      custom_duration_weeks: 8,
+      availability: availability(1 => [ 90, "intervals" ], 4 => [ 90, "intervals" ]))
+
+    %w[threshold vo2_max over_under].each do |subtype|
+      items = plan.prescriptions.select { |item| item.subtype == subtype }
+      keys = Workouts::Variations.keys_for(subtype)
+      expected = items.each_index.map { |ordinal| keys[ordinal % keys.length] }
+      expect(items.length).to be >= keys.length
+      expect(items.map { |item| item.definition.variation_key }).to eq(expected)
+    end
+  end
+
   it "PLN-013 caps generated comparable hard-week load growth at 8% when the schedule permits" do
     plan = preview(duration_months: 6)
     comparable = plan.weeks.reject do |week|

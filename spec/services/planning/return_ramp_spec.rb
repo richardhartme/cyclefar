@@ -127,4 +127,38 @@ RSpec.describe "OFF-001 return prescriptions", generated_workouts: true do
     Planning::FuturePrescriber.new(plan: plan, slots: short).replace!(today..today + 15)
     expect(plan.planned_workouts.where(scheduled_on: today..today + 15).pluck(:duration_minutes)).to all(eq(30))
   end
+
+  it "PLN-021 keeps stage 3 Tempo on standard without advancing the Tempo cycle and preserves cycled archetypes on stage 4 and holiday resumption" do
+    prior(date: today - 7, subtype: :threshold, level: 2)
+    period
+    mixed_slots = [
+      { weekday: 1, duration_minutes: 90, intent: "threshold" },
+      { weekday: 3, duration_minutes: 90, intent: "tempo" },
+      { weekday: 6, duration_minutes: 90, intent: "threshold" }
+    ]
+    Planning::FuturePrescriber.new(plan: plan, slots: mixed_slots).replace!(today..today + 28)
+
+    stage_three = plan.planned_workouts.find_by!(scheduled_on: today + 9)
+    expect(stage_three).to have_attributes(subtype: "tempo", variation_key: "standard", progression_level: 1)
+    expect(stage_three.generation_context["return_ramp_stage"]).to eq(3)
+
+    baseline = Planning::PlanBuilder.new(
+      Planning::ExistingPlanConfiguration.new(plan: plan, availability: Planning::FuturePrescriber.new(plan: plan, slots: mixed_slots).slots)
+    ).preview.prescriptions.index_by(&:scheduled_on)
+
+    stage_four = plan.planned_workouts.find_by!(scheduled_on: today + 12)
+    expect(stage_four.generation_context["return_ramp_stage"]).to eq(4)
+    expect(baseline.fetch(stage_four.scheduled_on).variation_key).not_to eq("standard")
+    expect(stage_four.variation_key).to eq(baseline.fetch(stage_four.scheduled_on).variation_key)
+
+    later_tempos = plan.planned_workouts.where(subtype: "tempo").where("scheduled_on > ?", today + 15).order(:scheduled_on)
+    expect(later_tempos.map(&:variation_key)).to eq(later_tempos.map { |w| baseline.fetch(w.scheduled_on).variation_key })
+
+    period.update!(reason: :holiday, return_ramp_days: nil)
+    plan.planned_workouts.planned.where("scheduled_on >= ?", today).destroy_all
+    Planning::FuturePrescriber.new(plan: plan, slots: mixed_slots).replace!(today..today + 28)
+    resumed = plan.planned_workouts.where(subtype: "threshold").where("scheduled_on >= ?", today).order(:scheduled_on)
+    expect(resumed.map(&:variation_key)).to eq(resumed.map { |w| baseline.fetch(w.scheduled_on).variation_key })
+    expect(resumed.map(&:variation_key).uniq.size).to be > 1
+  end
 end
