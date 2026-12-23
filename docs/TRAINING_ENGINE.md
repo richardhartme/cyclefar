@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-A pragmatic, deterministic V1 training engine for indoor ERG-mode cycling, written explicitly so it can be unit tested and revised. It combines established power-training conventions with product heuristics; it doesn't claim to be the one perfect plan. Plans persist `engine_version = "v1"` so later versions can change rules deliberately.
+A pragmatic, deterministic V1 training engine for indoor ERG-mode cycling, written explicitly so it can be unit tested and revised. It combines established power-training conventions with product heuristics; it doesn't claim to be the one perfect plan. New plans persist `engine_version = "v1.1"` (existing plans retain their saved `"v1"` value for auditability) so later versions can change rules deliberately.
 
 The application implements these rules except where noted below or in a section.
 
@@ -446,6 +446,124 @@ Represent each work block as repeating under/over segments, e.g. 2 minutes under
 Under: 88–94%.
 Over: 102–108%.
 
+### 14.1 Structural archetypes (v1.1)
+
+Each intensity subtype defines 3–4 deterministic structural archetypes (`variation_key` values) anchored to its 7-level ladder and short main-set fallback (`SHORT_MAIN_SETS`). Archetypes are original CycleFar procedural definitions informed by established cycling-training protocols and audited against open cycling workout libraries, keeping every step `>= 30s`, every target `<= 120%` FTP, and total main-set duration aligned to `standard` so `ExactDurationFitter` makes consistent level-fit decisions across durations.
+
+Every non-standard archetype is calibrated across levels 1–7 and integer durations 30–120 minutes to stay within `±5%` TSS and `±0.03` IF of `standard` at the same duration, and must support `load_adjustments` (`lower_targets`, `main_set_factor`, `return_target_band`, `easy_filler`).
+
+Declared per-subtype variation keys (in cycling and `Same`-shuffle order):
+
+| Subtype | Variation keys |
+|---|---|
+| `tempo` | `standard`, `surges`, `broken`, `pyramid` |
+| `sweet_spot` | `standard`, `bursts`, `progressive`, `broken` |
+| `threshold` | `standard`, `broken`, `progressive`, `pyramid` |
+| `vo2_max` | `standard`, `micro_intervals`, `hard_start`, `descending` |
+| `over_under` | `standard`, `tight`, `ramped` |
+
+#### Tempo archetypes (`tempo`)
+
+- **`standard`**: steady blocks from the Tempo ladder (`78–87%`).
+- **`surges`**: same repetitions, block minutes and inter-block recovery as `standard`. Each work block repeats a 4-minute cycle when block minutes are divisible by 4 (`8, 12, 20`) or a 5-minute cycle otherwise (`10, 15, 25`): `(cycle - 30s)` `Tempo base` at `76–84%` followed by `30s` `Tempo surge` at `94–100%` (both `group_key: "main"`). Applies to `SHORT_MAIN_SETS` (`2x8`, 4-minute cycle) identically.
+- **`broken`**: splits each `standard` work block into two equal `Tempo` halves (`mins * 30s` each) separated by a `60s` `Brief recovery float` (`50–60%`, `group_key: "recovery"`). Reduces inter-set recovery equally so total recovery time equals `standard`: `inter_rec_s = ((reps - 1) * rec * 60 - reps * 60) / (reps - 1)` (yields `2m` on short/L1/L2, `2.5m` on L3/L5, `3m` on L4/L6, `3.5m` on L7).
+- **`pyramid`**: symmetric 3-block duration pyramid at `78–87%` with exact same total work and total main-set duration as `standard`:
+
+| Level | Blocks (min) | Recovery between blocks | Main-set total |
+|---|---:|---:|---:|
+| Short | 5-6-5 | 2 min | 20 min |
+| 1 | 6-8-6 | 2 min | 24 min |
+| 2 | 8-14-8 | 2 min | 34 min |
+| 3 | 9-18-9 | 4 min | 44 min |
+| 4 | 10-20-10 | 2.5 min | 45 min |
+| 5 | 12-21-12 | 4 min | 53 min |
+| 6 | 12-26-12 | 2.5 min | 55 min |
+| 7 | 15-30-15 | 5 min | 70 min |
+
+#### Sweet Spot archetypes (`sweet_spot`)
+
+- **`standard`**: steady blocks from the Sweet Spot ladder (`88–94%`).
+- **`bursts`**: same repetitions, block minutes and inter-block recovery as `standard`. Uses a 4-minute cycle when block minutes are divisible by 4 (`8, 12, 20`) or a 5-minute cycle otherwise (`10, 15, 25`): `(cycle - 30s)` `Sweet Spot base` at `86–92%` followed by `30s` `Threshold burst` at `99–105%` (both `group_key: "main"`). Applies to `SHORT_MAIN_SETS` (`2x8`) identically.
+- **`progressive`**: same repetitions, block minutes and inter-block recovery as `standard`. Each block is a single `ramp` step (`Progressive Sweet Spot`, `group_key: "main"`) rising from `86–90%` to `92–96%`. Applies to `SHORT_MAIN_SETS` identically.
+- **`broken`**: splits each `standard` work block into two equal `Sweet Spot` halves (`88–94%`) with a `60s` `Brief recovery float` (`50–60%`), reducing inter-set recovery equally so total main-set duration matches `standard` (`2m` on short, `2.5m` on L1–L3, `3m` on L4/L6, `3.5m` on L5/L7).
+
+#### Threshold archetypes (`threshold`)
+
+- **`standard`**: steady blocks from the Threshold ladder (`95–102%` on short and L1–L4; `95–100%` on L5–L7).
+- **`broken`**: splits each `standard` work block into two equal `Threshold` halves (same level-appropriate target band) with a `Brief recovery float` (`50–60%`) of `90s` on L1, L3 and L6 and `60s` on short, L2, L4, L5 and L7. Inter-set recovery equals `((reps - 1) * rec * 60 - reps * float_s) / (reps - 1)` (`2m` on short/L1/L3, `2.5m` on L2, `3m` on L6, `3.5m` on L4/L5/L7), preserving exact total main-set duration.
+- **`progressive`**: same repetitions, block minutes and inter-block recovery as `standard`. Each block is a `ramp` step (`Progressive Threshold`, `group_key: "main"`) rising from `93–97%` to `99–104%` on short and L1–L4, or `93–97%` to `98–102%` on L5–L7.
+- **`pyramid`**: symmetric duration pyramid using the level-appropriate Threshold target band with exact same total work and total main-set duration as `standard`:
+
+| Level | Blocks (min) | Recovery between blocks | Main-set total |
+|---|---:|---:|---:|
+| Short | 3-6-3 | 2 min | 16 min |
+| 1 | 4-8-8-4 | 4 min | 36 min |
+| 2 | 6-12-6 | 4 min | 32 min |
+| 3 | 6-10-10-6 | 4 min | 44 min |
+| 4 | 8-14-8 | 5 min | 40 min |
+| 5 | 9-18-9 | 5 min | 46 min |
+| 6 | 10-20-10 | 3 min | 46 min |
+| 7 | 12-21-12 | 5 min | 55 min |
+
+#### VO2 Max archetypes (`vo2_max`)
+
+- **`standard`**: steady blocks from the VO2 Max ladder with duration-keyed targets (`2m: 112–118%`, `3m: 110–116%`, `4m: 108–114%`, `5m: 106–112%`).
+- **`micro_intervals`**: 2:1 VO2 micro-intervals consisting of `60s` `VO2 60s on` (`group_key: "main"`) and `30s` `VO2 30s off` (`55–63%`, `group_key: "recovery"`), omitting the trailing `30s` off at the end of each set before the inter-set recovery (`50–60%`). Using 60-second work legs preserves authentic Z1–Z2 recovery without grey-zone float, keeps every step `>= 30s`, and allows `main_set_factor` tapering to scale work legs in 30-second increments:
+
+| Level | Sets x reps (60s/30s) | On target | Off target | Recovery between sets | Main-set total |
+|---|---:|---:|---:|---:|---:|
+| Short | 2 x 4 | 114–120% | 55–63% | 6 min | 17.0 min |
+| 1 | 3 x 3 | 114–120% | 55–63% | 5 min | 22.0 min |
+| 2 | 3 x 4 | 114–120% | 55–63% | 5 min | 26.5 min |
+| 3 | 3 x 5 | 113–119% | 55–63% | 3 min | 27.0 min |
+| 4 | 3 x 6 | 113–119% | 55–63% | 3.5 min | 32.5 min |
+| 5 | 4 x 5 | 111–117% | 55–63% | 2.5 min | 35.5 min |
+| 6 | 3 x 6 | 110–116% | 55–63% | 4.5 min | 34.5 min |
+| 7 | 4 x 6 | 110–116% | 55–63% | 3.5 min | 44.5 min |
+
+- **`hard_start`**: same repetitions, block minutes and inter-block recovery as `standard`. Each interval opens with a fast-start `VO2 hard start` (`30s` on 2-minute intervals; `60s` on 3–5 minute intervals) at `[min(base_low + 4, 116), min(base_high + 4, 120)]` (`<= 120%` FTP) and settles into `VO2 settle` for the remaining seconds at `[base_low - 2, base_high - 2]` (both `group_key: "main"`). Applies to `SHORT_MAIN_SETS` identically.
+- **`descending`**: descending-duration VO2 ladder matching `standard`'s exact total main-set duration, using duration-banded VO2 targets (`<=90s: 114–120%`, `91–150s: 112–118%`, `151–210s: 110–116%`, `211–270s: 108–114%`, `>270s: 106–112%`):
+
+| Level | Blocks (min) | Recovery between blocks | Main-set total |
+|---|---:|---:|---:|
+| Short | 3-2-2-1 | 3 min | 17 min |
+| 1 | 3-2.5-2-1.5-1 | 3 min | 22 min |
+| 2 | 3-3-2-2-1-1 | 3 min | 27 min |
+| 3 | 4-3.5-3-2.5-2 | 3 min | 27 min |
+| 4 | 4-4-3-3-2-2 | 3 min | 33 min |
+| 5 | 5-4.5-4-3.5-3 | 4 min | 36 min |
+| 6 | 5-4.5-4-3-2.5 | 4 min | 35 min |
+| 7 | 5-5-4-4-4-3 | 4 min | 45 min |
+
+#### Over-Under archetypes (`over_under`)
+
+- **`standard`**: repeating 2:1 or 3:1 `Under` (`88–94%`) / `Over` (`102–108%`) segments from the Over-Under ladder.
+- **`tight`**: same repetitions, block minutes and inter-block recovery as `standard`, using rapid 1-minute alternating `Under` (`85–91%`) and `Over` (`99–105%`) segments (both `group_key: "main"`). Even-minute blocks (`6, 12, 16, 20`) repeat `(mins / 2)` pairs of `60s Under` / `60s Over`; odd-minute blocks (`9, 15`) start with `60s Under` followed by `((mins - 1) / 2)` pairs of `60s Over` / `60s Under`, finishing on `Under`.
+- **`ramped`**: same repetitions, block minutes, cycle lengths (`OVER_UNDER_CYCLES`) and inter-block recovery as `standard`. Each cycle consists of two `ramp` steps (`group_key: "main"`): `Under to Over` for `under` minutes ramping `86–90% → 100–104%`, followed by `Over to Under` for `over` minutes ramping `102–106% → 88–92%`.
+
+#### Calibration summary (verified against `Metrics::WorkoutCalculator`)
+
+Across all 7 progression levels and every integer duration from 30 to 120 minutes (8,918 archetype–level–duration combinations), every intensity archetype meets `<= 120%` FTP, `>= 30s` step duration, exact duration sum, and stays strictly inside `±5%` TSS and `±0.03` IF of `standard`:
+
+| Subtype | Archetype | Max `\|ΔTSS\|` vs `standard` | Max `\|ΔIF\|` vs `standard` |
+|---|---|---:|---:|
+| `tempo` | `surges` | 1.19% | 0.0046 |
+| `tempo` | `broken` | 0.41% | 0.0015 |
+| `tempo` | `pyramid` | 0.20% | 0.0008 |
+| `sweet_spot` | `bursts` | 1.23% | 0.0051 |
+| `sweet_spot` | `progressive` | 0.10% | 0.0004 |
+| `sweet_spot` | `broken` | 0.58% | 0.0024 |
+| `threshold` | `broken` | 0.93% | 0.0040 |
+| `threshold` | `progressive` | 0.38% | 0.0017 |
+| `threshold` | `pyramid` | 0.44% | 0.0018 |
+| `vo2_max` | `micro_intervals` | 4.36% | 0.0192 |
+| `vo2_max` | `hard_start` | 1.33% | 0.0060 |
+| `vo2_max` | `descending` | 2.16% | 0.0097 |
+| `over_under` | `tight` | 2.43% | 0.0104 |
+| `over_under` | `ramped` | 1.73% | 0.0075 |
+
+Short-duration fitting (30–45 minutes) uses each archetype's own compact `SHORT_MAIN_SETS` form above; if a future archetype cannot fit at a requested short duration, fall back to `standard`.
+
 ## 15. Endurance workouts
 
 Endurance does not need a 1–7 interval ladder.
@@ -457,15 +575,17 @@ Normal structure:
 - optional subtle progressive/ramped blocks later in Build/Speciality, staying <=75%;
 - simple cool-down.
 
-When a new endurance workout is materialised, manually added, or explicitly selected with Change workout, randomly choose one of three profiles with equal probability:
+When a new endurance workout is materialised, manually added, or explicitly selected with Change workout, randomly choose one of five profiles with equal probability:
 
 - `sustained`: one sustained block at 65–72% FTP;
 - `alternating`: alternating low (64–68%) and high (70–74%) endurance blocks;
-- `undulating`: undulating ramps rising from the low band to the high band and falling back again.
+- `undulating`: undulating ramps rising from the low band (64–68%) to the high band (70–74%) and falling back again;
+- `progressive`: one continuous ramp rising from 64–68% to 70–74% FTP across the main set (`main_set_summary`: `Progressive endurance from 64–68% to 70–74% FTP`);
+- `stepped_pyramid`: five symmetric steady blocks (`Low endurance` 64–68% → `Mid endurance` 67–71% → `Upper endurance` 70–74% → `Mid endurance` 67–71% → `Low endurance` 64–68%) distributing the main-set duration in 30-second increments (`main_set_summary`: `Stepped endurance pyramid through 64–74% FTP`).
 
-Alternating and undulating profiles use an even number of roughly five-minute blocks, distributing the available main-set duration in 30-second increments. All profiles retain the usual warm-up, cool-down and exact total duration.
+Alternating and undulating profiles use an even number of roughly five-minute blocks, distributing the available main-set duration in 30-second increments. `stepped_pyramid` divides `(main_set_seconds / 30)` across its five steps and allocates any remainder (`0..4` 30-second units) symmetrically: `[0, 0, 0, 0, 0]`, `[0, 0, 1, 0, 0]`, `[0, 1, 0, 1, 0]`, `[0, 1, 1, 1, 0]`, `[1, 1, 0, 1, 1]`. Across 30–180 minutes, `progressive` stays within +1.6% TSS and `stepped_pyramid` within +0.2% TSS of `sustained`. All five profiles retain the usual warm-up, cool-down and exact total duration.
 
-This is an explicit exception to deterministic workout selection. Persist the chosen variation and canonical steps; ordinary requests must not redraw structured or completed workouts. Forecasts use the sustained profile deterministically and actual metrics are recalculated on materialisation. Same shuffle cycles sustained → alternating → undulating → sustained; duration changes retain the chosen profile. Copying retains the original structure.
+This is an explicit exception to deterministic workout selection. Persist the chosen variation and canonical steps; ordinary requests must not redraw structured or completed workouts. Forecasts use the sustained profile deterministically and actual metrics are recalculated on materialisation. Same shuffle cycles `sustained → alternating → undulating → progressive → stepped_pyramid → sustained`; duration changes retain the chosen profile. Copying retains the original structure.
 
 Do not turn Endurance into Tempo simply to increase TSS.
 
@@ -554,19 +674,35 @@ Do not create sub-30-second junk steps simply to solve arithmetic. Prefer adjust
 
 `Shuffle: Same` must not be random.
 
-Each subtype/level should have 2–4 deterministic structure variations with similar load, for example:
+Each intensity subtype defines 3–4 deterministic structural archetypes (§14.1) with similar load. For example, Threshold level 3 includes:
 
-Threshold level 3 could include:
-
-- 4 x 8 min / 4 min recovery;
-- 3 x 10 min + 1 x 6 min / suitable recoveries;
-- 2 x 16 min / 5 min recovery.
+- `standard`: `4 x 8 min` / 4 min recovery;
+- `broken`: `4 x (2 x 4 min / 90 s float)` / 2 min recovery;
+- `progressive`: `4 x 8 min` ramp 93–97% → 99–104% / 4 min recovery;
+- `pyramid`: `6-10-10-6 min` / 4 min recovery.
 
 Variations should target roughly similar time-in-zone and estimated TSS/IF.
 
 Store/derive a `variation_key` and rotate to the next key on each Same shuffle.
 
-Variation keys describe the profile: recovery uses `steady` / `gentle_ramp`; intensity workouts use `standard` / `redistributed_recovery`; endurance uses `sustained` / `alternating` / `undulating`; openers use `activation`. Redistributed recovery moves 30 seconds from the first recovery to after the final effort. Legacy letter keys remain only in immutable completed history and the data migrations that rename uncompleted workouts.
+Variation keys describe the profile and are declared per subtype in `Training::Rules`:
+
+- recovery: `steady`, `gentle_ramp`;
+- endurance: `sustained`, `alternating`, `undulating`, `progressive`, `stepped_pyramid`;
+- tempo: `standard`, `surges`, `broken`, `pyramid`;
+- sweet spot: `standard`, `bursts`, `progressive`, `broken`;
+- threshold: `standard`, `broken`, `progressive`, `pyramid`;
+- VO2 Max: `standard`, `micro_intervals`, `hard_start`, `descending`;
+- over-unders: `standard`, `tight`, `ramped`;
+- openers: `activation`.
+
+### Deterministic archetype cycling in plan generation
+
+During plan generation (`PlanBuilder`), intensity prescriptions cycle deterministically through their subtype's declared variation keys using a zero-based per-subtype chronological ordinal across the plan (`keys[ordinal % keys.length]`): the first scheduled Threshold workout uses `standard`, the second `broken`, the third `progressive`, the fourth `pyramid`, the fifth `standard`, and so on. Persist the chosen `variation_key` on the outline so preview forecasts and materialised sessions match deterministically. Return-to-training stage 3 Tempo uses `standard`. Endurance continues to use `sustained` for forecasts and the random-once-and-persisted rule in §15 on materialisation.
+
+### Legacy `redistributed_recovery` retirement
+
+`redistributed_recovery` is retired from new generation and shuffles. Immutable completed workouts may retain `"redistributed_recovery"` untouched; a data migration rebuilds any uncompleted future `"redistributed_recovery"` workouts onto `"standard"`. Code keeps a safe fallback for legacy reads (building `"standard"` or the legacy shift if ever invoked, and stepping `next_key("redistributed_recovery", subtype:)` to the subtype's first non-standard archetype rather than raising). Legacy single-letter keys remain only in immutable completed history.
 
 Target tolerance for Same shuffle:
 
@@ -592,7 +728,7 @@ These actions are directional in total planned load:
 
 For example, 60-minute Over-Unders level 3 is approximately 64.2 TSS. Easier skips level 2 (68.2 TSS) and selects level 1 (59.4 TSS). Recovery profile differences may be too small to change displayed TSS, in which case the action reports the limit.
 
-For a normal 60-minute Endurance workout, alternating is approximately 44.94 TSS (displayed as 45), undulating 44.81 (45) and sustained 44.16 (44). Easier from alternating selects sustained; another Easier press reports the limit. Harder from sustained selects alternating in the declared profile order. The selector takes the first qualifying profile, rather than sorting all profiles by TSS. It does not repeatedly lower aerobic power targets; further reductions require Shorter or Change workout.
+For a normal 60-minute Endurance workout, alternating is approximately 44.94 TSS (displayed as 45), undulating 44.81 (45), progressive 44.80 (45), stepped pyramid 44.20 (44) and sustained 44.16 (44). Easier from alternating selects sustained; another Easier press reports the limit. Harder from sustained selects alternating in the declared profile order (`sustained → alternating → undulating → progressive → stepped_pyramid`). The selector takes the first qualifying profile, rather than sorting all profiles by TSS. It does not repeatedly lower aerobic power targets; further reductions require Shorter or Change workout.
 
 The implementation branches on subtype membership in `Training::Rules::LADDERS` in `Workouts::DirectionalAdjustment#candidate_levels`. Aerobic candidates use a single internal level-1 generator argument; `ExactDurationFitter#fit_aerobic` ignores the ladder and returns a `nil` progression level. See the [manual adjustment sequence](diagrams/sequence-cyclefar-directional-adjustment.puml) and its [rendered diagram](diagrams/png/sequence-cyclefar-directional-adjustment.png).
 
@@ -1034,18 +1170,25 @@ A mere horizon roll or FTP change is not a reason to change percentage structure
 
 ## 49. Workout names
 
-Use structure-first descriptive names.
+Use structure-first descriptive names. Non-standard intensity archetypes include their concise archetype label and structure summary; endurance profiles retain `Endurance <N> min` and describe the profile in `main_set_summary`. Format half-minute block durations with one decimal (e.g. `7.5`, `12.5`) and whole-minute durations as integers.
 
-Examples:
-
-- `Threshold 3x12`
-- `VO2 Max 5x4`
-- `Sweet Spot 2x20`
-- `Tempo 3x15`
-- `Over-Unders 3x12`
-- `Endurance 90 min`
-- `Recovery 45 min`
-- `Event Opener`
+| Subtype / archetype | Pattern | Example |
+|---|---|---|
+| Standard intensity | `<Subtype> <reps>x<mins>` | `Threshold 3x12`, `VO2 Max 5x4`, `Sweet Spot 2x20`, `Tempo 3x15`, `Over-Unders 3x12` |
+| Tempo `surges` | `Tempo Surges <reps>x<mins>` | `Tempo Surges 3x12` |
+| Tempo / Sweet Spot / Threshold `broken` | `<Subtype> Broken <reps>x(2x<half>)` | `Threshold Broken 3x(2x6)`, `Sweet Spot Broken 3x(2x7.5)` |
+| Tempo / Threshold `pyramid` | `<Subtype> Pyramid <b1>-<b2>-...` | `Tempo Pyramid 9-18-9`, `Threshold Pyramid 6-10-10-6` |
+| Sweet Spot `bursts` | `Sweet Spot Bursts <reps>x<mins>` | `Sweet Spot Bursts 3x12` |
+| Sweet Spot / Threshold `progressive` | `<Subtype> Progressive <reps>x<mins>` | `Threshold Progressive 3x12`, `Sweet Spot Progressive 2x20` |
+| VO2 Max `micro_intervals` | `VO2 Max 60/30s (<sets>x<reps>)` | `VO2 Max 60/30s (3x5)` |
+| VO2 Max `hard_start` | `VO2 Max Hard-Start <reps>x<mins>` | `VO2 Max Hard-Start 5x3` |
+| VO2 Max `descending` | `VO2 Max Descending <b1>-<b2>-...` | `VO2 Max Descending 4-3.5-3-2.5-2` |
+| Over-Unders `tight` | `Over-Unders 1:1 <reps>x<mins>` | `Over-Unders 1:1 3x12` |
+| Over-Unders `ramped` | `Over-Unders Ramped <reps>x<mins>` | `Over-Unders Ramped 3x12` |
+| Tapered intensity (`main_set_factor`) | `<Subtype> tapered intervals` | `Threshold tapered intervals` |
+| Endurance (all 5 profiles) | `Endurance <duration> min` | `Endurance 90 min` |
+| Recovery (both profiles) | `Recovery <duration> min` | `Recovery 45 min` |
+| Opener | `Event Opener` | `Event Opener` |
 
 Do not generate arbitrary branded names.
 
@@ -1077,11 +1220,15 @@ At minimum, test:
 
 ### Duration
 
-For each subtype, levels 1–7 and representative durations 30/45/60/75/90/120 minutes:
+For each subtype, every declared archetype/variation key, levels 1–7 and representative durations 30/45/60/75/90/120 minutes:
 
 - sum(step durations) == requested duration;
-- no zero/negative steps;
-- minimum warm-up/cool-down rules hold where applicable.
+- no zero/negative or sub-30-second steps;
+- minimum warm-up/cool-down rules hold where applicable;
+- intensity archetypes stay within `±5%` TSS and `±0.03` IF of `standard` at the same duration and level;
+- all five endurance profiles stay within endurance bounds (`60–75%` FTP) and comparable TSS;
+- `load_adjustments` (`lower_targets`, `main_set_factor`, `return_target_band`, `easy_filler`) and Intervals.icu serialization succeed cleanly;
+- legacy `"redistributed_recovery"` falls back safely without raising on `next_key` or generation.
 
 ### Plan phases
 
@@ -1101,7 +1248,8 @@ For each subtype, levels 1–7 and representative durations 30/45/60/75/90/120 m
 ### Interval selection
 
 - broad Intervals deterministic cycle by goal/phase for all four non-event goals, independent of all four stored disciplines; Event discipline affects only event Build/Speciality cycles;
-- specific subtype never unexpectedly replaced in normal weeks.
+- specific subtype never unexpectedly replaced in normal weeks;
+- intensity archetypes cycle deterministically by per-subtype chronological ordinal across generated plans, matching forecast and materialised `variation_key`.
 
 ### Load cap
 

@@ -298,11 +298,11 @@ Actions:
 
 ### WKO-002 Generated names
 
-Names are descriptive, not fanciful, e.g. `Threshold 3x12`, `VO2 Max 5x4`, `Endurance 90 min`.
+Names are descriptive and structure-first, not fanciful, e.g. `Threshold 3x12`, `Threshold Broken 3x(2x6)`, `Tempo Surges 3x12`, `VO2 Max 5x4`, `VO2 Max 60/30s (3x5)`, `Over-Unders 1:1 3x12`, `Endurance 90 min`.
 
 ### WKO-009 Endurance profiles
 
-New endurance workouts randomly select sustained, alternating low/high, or undulating endurance profiles. The selected profile is saved with the workout and remains stable when viewed again. All three fit the requested duration and keep their main sets within endurance power ranges. Forecasts remain deterministic.
+New endurance workouts randomly select sustained, alternating low/high, undulating, progressive, or stepped-pyramid endurance profiles with equal probability. The selected profile is saved with the workout and remains stable when viewed again. All five fit the requested duration and keep their main sets within endurance power ranges. Forecasts remain deterministic using sustained.
 
 ### WKO-003 No step editing
 
@@ -321,8 +321,8 @@ Shuffle offers:
 Same:
 
 - preserves subtype and duration;
-- produces a different valid structure;
-- aims to keep IF/TSS close to the original.
+- cycles deterministically through the subtype's declared structural archetypes/profiles;
+- keeps estimated TSS within ±5% and IF within ±0.03 of `standard` for intensity subtypes.
 
 Easier/Harder:
 
@@ -331,7 +331,7 @@ Easier/Harder:
 - modify structure/progression level, not arbitrary wattage hacks;
 - Easier strictly lowers both canonical estimated TSS and its displayed whole-number value; Harder strictly raises both;
 - calculate the current and candidate load from canonical steps at the owning rider's current FTP; do not use stale stored metrics to choose the direction;
-- for interval subtypes with a progression ladder, try the next lower/higher levels nearest first, skipping entries that move load in the wrong direction or leave displayed TSS unchanged; try variations at the current level after directional levels are exhausted;
+- for interval subtypes with a progression ladder, try the next lower/higher levels nearest first, preferring the workout's current archetype before trying other variations in declared order, skipping entries that move load in the wrong direction or leave displayed TSS unchanged; try variations at the current level after directional levels are exhausted;
 - Endurance/Recovery have no progression level: evaluate their valid profiles at the same duration and keep `progression_level` unset;
 - retain saved taper, reduced-load and return-to-training adjustments and progression ceilings; selection is deterministic and never cycles back to an unsuitable profile;
 - when no suitable replacement exists, keep the workout, steps, metrics and generation context unchanged and explain the limit: `No lower-load option is available at this duration. Try Shorter or Change workout.` (Harder uses `higher-load` and `Longer`);
