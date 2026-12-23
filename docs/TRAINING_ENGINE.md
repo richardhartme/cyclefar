@@ -11,7 +11,6 @@ The application implements these rules except where noted below or in a section.
 - Accepted progression bias is stored globally, not per family or subtype (§32), and does not drive subtype substitution (§11). Pattern detection itself uses the comparable family (§30).
 - Openers record feedback but never drive progression adaptation, because no opener RPE band is defined.
 - Ridden activities, whether uploaded or imported from Garmin Connect, are display only and never feed the engine (§26, [ADR 0002](adr/0002-garmin-connect-activity-import.md)).
-- The v1.1 workout library expansion is nearly complete: `Training::Rules` uses `ENGINE_VERSION = "v1.1"`, declares per-subtype intensity variation key lists, retires `redistributed_recovery` from active `keys_for` lists with legacy fallback, implements all five endurance profiles in §15 (`sustained`, `alternating`, `undulating`, `progressive`, `stepped_pyramid`), implements all fourteen non-standard structural archetypes (§14.1) across `tempo`, `sweet_spot`, `threshold`, `vo2_max`, and `over_under`, and cycles intensity archetypes deterministically during plan generation and replanning (§20). Only the uncompleted `redistributed_recovery` data migration is not yet built.
 
 Constants live in `Training::Rules` and `Planning::Rules`. See [ARCHITECTURE.md](ARCHITECTURE.md) for how each rule is implemented and [UX.md](UX.md) for presentation.
 
