@@ -18,7 +18,7 @@ RSpec.describe Workouts::ManualEditor, type: :service, generated_workouts: true 
     workout.update!(variation_key: "redistributed_recovery")
     before = workout.estimated_tss
     described_class.new(workout).apply!(action: :same)
-    expect(workout.reload).to have_attributes(subtype: "threshold", duration_minutes: 60, variation_key: "standard")
+    expect(workout.reload).to have_attributes(subtype: "threshold", duration_minutes: 60, variation_key: "broken")
     expect((workout.estimated_tss / before - 1).abs).to be <= 0.05
     expect(workout.workout_steps.sum(:duration_seconds)).to eq(3600)
   end

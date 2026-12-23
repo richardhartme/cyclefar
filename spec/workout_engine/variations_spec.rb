@@ -76,15 +76,18 @@ RSpec.describe "Deterministic workout variations" do
     end
 
     it "steps legacy redistributed_recovery cleanly to the first non-standard archetype or standard" do
-      intensity_subtypes.each do |subtype|
-        expect(described_class.next_key("redistributed_recovery", subtype: subtype)).to eq("standard")
-        expect(described_class.next_key("redistributed_recovery", subtype: subtype.to_s)).to eq("standard")
+      expected_next = {
+        tempo: "surges",
+        sweet_spot: "bursts",
+        threshold: "broken",
+        vo2_max: "standard",
+        over_under: "standard"
+      }
+      expected_next.each do |subtype, expected|
+        expect(described_class.next_key("redistributed_recovery", subtype: subtype)).to eq(expected)
+        expect(described_class.next_key("redistributed_recovery", subtype: subtype.to_s)).to eq(expected)
       end
 
-      stub_const(
-        "Training::Rules::INTENSITY_VARIATION_KEYS",
-        Training::Rules::INTENSITY_VARIATION_KEYS.merge(threshold: %w[standard broken progressive pyramid]))
-      expect(described_class.next_key("redistributed_recovery", subtype: :threshold)).to eq("broken")
       expect(described_class.next_key("standard", subtype: :threshold)).to eq("broken")
       expect(described_class.next_key("pyramid", subtype: :threshold)).to eq("standard")
 

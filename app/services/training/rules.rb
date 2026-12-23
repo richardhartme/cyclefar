@@ -41,9 +41,9 @@ module Training
     COMPARABLE_FAMILIES = deep_freeze([ %w[tempo sweet_spot threshold], %w[vo2_max over_under] ])
     MAXIMUM_TARGET_PCT = 120
     INTENSITY_VARIATION_KEYS = deep_freeze(
-      tempo: %w[standard],
-      sweet_spot: %w[standard],
-      threshold: %w[standard],
+      tempo: %w[standard surges broken pyramid],
+      sweet_spot: %w[standard bursts progressive broken],
+      threshold: %w[standard broken progressive pyramid],
       vo2_max: %w[standard],
       over_under: %w[standard])
     LEGACY_INTENSITY_VARIATION_KEYS = %w[redistributed_recovery].freeze
@@ -115,6 +115,44 @@ module Training
     # Under/over minutes per cycle. Levels 5/7 continue the 3:1 pattern;
     # the 15-minute level 6 uses five 2:1 cycles, keeping all blocks exact.
     OVER_UNDER_CYCLES = deep_freeze([ [ 2, 1 ], [ 2, 1 ], [ 3, 1 ], [ 3, 1 ], [ 3, 1 ], [ 2, 1 ], [ 3, 1 ] ])
+
+    # Structural intensity archetype constants (§14.1).
+    SURGE_SECONDS = 30
+    SURGE_CYCLE_MINUTES = deep_freeze(divisible_by_four: 4, default: 5)
+    TEMPO_SURGE_TARGETS = deep_freeze(base: [ 76, 84 ], surge: [ 94, 100 ])
+    SWEET_SPOT_BURST_TARGETS = deep_freeze(base: [ 86, 92 ], burst: [ 99, 105 ])
+    PROGRESSIVE_TARGETS = deep_freeze(
+      sweet_spot: { start: [ 86, 90 ], finish: [ 92, 96 ] },
+      threshold: { start: [ 93, 97 ], finish: [ 99, 104 ] },
+      upper_threshold: { start: [ 93, 97 ], finish: [ 98, 102 ] })
+    BROKEN_FLOAT_SECONDS = 60
+    THRESHOLD_LONG_FLOAT_SECONDS = 90
+    THRESHOLD_LONG_FLOAT_LEVELS = [ 1, 3, 6 ].freeze
+    PYRAMID_MAIN_SETS = deep_freeze(
+      tempo: {
+        short: { blocks: [ 5, 6, 5 ], recovery_seconds: 120 },
+        levels: [
+          { blocks: [ 6, 8, 6 ], recovery_seconds: 120 },
+          { blocks: [ 8, 14, 8 ], recovery_seconds: 120 },
+          { blocks: [ 9, 18, 9 ], recovery_seconds: 240 },
+          { blocks: [ 10, 20, 10 ], recovery_seconds: 150 },
+          { blocks: [ 12, 21, 12 ], recovery_seconds: 240 },
+          { blocks: [ 12, 26, 12 ], recovery_seconds: 150 },
+          { blocks: [ 15, 30, 15 ], recovery_seconds: 300 }
+        ]
+      },
+      threshold: {
+        short: { blocks: [ 3, 6, 3 ], recovery_seconds: 120 },
+        levels: [
+          { blocks: [ 4, 8, 8, 4 ], recovery_seconds: 240 },
+          { blocks: [ 6, 12, 6 ], recovery_seconds: 240 },
+          { blocks: [ 6, 10, 10, 6 ], recovery_seconds: 240 },
+          { blocks: [ 8, 14, 8 ], recovery_seconds: 300 },
+          { blocks: [ 9, 18, 9 ], recovery_seconds: 300 },
+          { blocks: [ 10, 20, 10 ], recovery_seconds: 180 },
+          { blocks: [ 12, 21, 12 ], recovery_seconds: 300 }
+        ]
+      })
 
     WARM_UPS = deep_freeze(
       recovery: { ramp: 300, start: [ 40, 50 ], finish: [ 50, 55 ], primers: 0, settle: 0 },

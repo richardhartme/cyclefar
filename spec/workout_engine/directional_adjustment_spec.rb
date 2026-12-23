@@ -72,7 +72,15 @@ RSpec.describe Workouts::DirectionalAdjustment do
   end
 
   it "WKO-004 ignores changes hidden by whole-number TSS rounding" do
-    current = generate(level: 2)
+    # Threshold 60 min L2 standard (66.93 -> 67) skips L1 standard (66.79 -> 67)
+    # and selects L1 broken (66.23 -> 66), which reduces displayed TSS.
+    stepped = adjust(generate(level: 2), :easier)
+    expect(stepped.definition).to have_attributes(progression_level: 1, variation_key: "broken")
+    expect(stepped.metrics.estimated_tss.round).to eq(66)
+
+    # At 90 min, Threshold L2 broken (85.48 -> 85) and L1 broken (85.15 -> 85) share
+    # the same displayed TSS, so no lower-load option is available.
+    current = generate(level: 2, duration: 90, variation: "broken")
     expect { adjust(current, :easier) }.to raise_error(described_class::LimitReached, /No lower-load option/)
     expect { adjust(generate(subtype: :recovery), :harder) }.to raise_error(described_class::LimitReached, /No higher-load option/)
   end

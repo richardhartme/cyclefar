@@ -1,7 +1,21 @@
 module Workouts
   # Builds interval ladder main sets with work/recovery repetitions and variations.
   class MainSetBuilder
+    include Archetypes::Support
+
     Definition = Data.define(:steps, :name_suffix, :summary, :progression_level, :shortened)
+
+    ARCHETYPE_BUILDERS = {
+      [ :tempo, "surges" ] => Archetypes::Pulsed,
+      [ :tempo, "broken" ] => Archetypes::Broken,
+      [ :tempo, "pyramid" ] => Archetypes::Pyramid,
+      [ :sweet_spot, "bursts" ] => Archetypes::Pulsed,
+      [ :sweet_spot, "progressive" ] => Archetypes::Progressive,
+      [ :sweet_spot, "broken" ] => Archetypes::Broken,
+      [ :threshold, "broken" ] => Archetypes::Broken,
+      [ :threshold, "progressive" ] => Archetypes::Progressive,
+      [ :threshold, "pyramid" ] => Archetypes::Pyramid
+    }.freeze
 
     def initialize(subtype:, progression_level:, variation_key:, shortened: false, work_factor: 1.0)
       @subtype = subtype.to_sym
@@ -12,8 +26,25 @@ module Workouts
     end
 
     def call
+      built = if (builder = ARCHETYPE_BUILDERS[[ @subtype, @variation_key ]])
+        builder.new(subtype: @subtype, progression_level: @level, shortened: @shortened).call
+      else
+        build_standard
+      end
+      steps = @work_factor < 1 ? tapered_steps(built.steps) : built.steps
+      Definition.new(
+        steps: steps.freeze,
+        name_suffix: built.name_suffix,
+        summary: built.summary,
+        progression_level: @level,
+        shortened: @shortened)
+    end
+
+    private
+
+    def build_standard
       rules = Training::Rules
-      repetitions, minutes, recovery = @shortened ? rules::SHORT_MAIN_SETS.fetch(@subtype) : rules::LADDERS.fetch(@subtype).fetch(@level - 1)
+      repetitions, minutes, recovery = ladder_entry(subtype: @subtype, level: @level, shortened: @shortened)
       steps = []
       repetitions.times do |index|
         steps.concat(work_steps(minutes, index + 1))
@@ -29,9 +60,6 @@ module Workouts
       if @variation_key == "redistributed_recovery"
         steps << recovery_step(rules::VARIATION_RECOVERY_SHIFT_SECONDS).with(label: "Easy after main set")
       end
-      if @work_factor < 1
-        steps = tapered_steps(steps)
-      end
       summary = "#{repetitions} x #{minutes} min, #{recovery} min recovery between blocks"
       if @subtype == :over_under
         under, over = cycle
@@ -41,15 +69,11 @@ module Workouts
         shift = rules::VARIATION_RECOVERY_SHIFT_SECONDS
         summary += "; first recovery #{shift} sec shorter, #{shift} sec easy after main set"
       end
-      Definition.new(
+      Archetypes::Support::Result.new(
         steps: steps.freeze,
         name_suffix: "#{repetitions}x#{minutes}".freeze,
-        summary: summary.freeze,
-        progression_level: @level,
-        shortened: @shortened)
+        summary: summary.freeze)
     end
-
-    private
 
     def tapered_steps(steps)
       work = steps.each_index.select { |index| steps[index].group_key == "main" }
@@ -71,33 +95,13 @@ module Workouts
             steady("Over", over * 60, rules::TARGETS[:over], "main", iteration) ]
         end.flatten
       else
-        target = case @subtype
-        when :vo2_max then rules::VO2_TARGETS.fetch(minutes * 60)
-        when :threshold
-          @level >= rules::UPPER_THRESHOLD_LEVEL ? rules::UPPER_THRESHOLD_TARGET : rules::TARGETS[:threshold]
-        else rules::TARGETS.fetch(@subtype)
-        end
+        target = @subtype == :vo2_max ? rules::VO2_TARGETS.fetch(minutes * 60) : base_target(subtype: @subtype, level: @level, shortened: @shortened)
         [ steady(rules::SUBTYPE_NAMES.fetch(@subtype), minutes * 60, target, "main", iteration) ]
       end
     end
 
     def cycle
       Training::Rules::OVER_UNDER_CYCLES.fetch(@shortened ? 0 : @level - 1)
-    end
-
-    def recovery_step(seconds)
-      steady("Recovery between efforts", seconds, Training::Rules::TARGETS[:easy], "recovery", nil)
-    end
-
-    def steady(label, seconds, target, group, iteration)
-      StepDefinition.new(
-        kind: "steady",
-        label: label,
-        duration_seconds: seconds,
-        target_low_pct_ftp: target[0],
-        target_high_pct_ftp: target[1],
-        group_key: group,
-        group_iteration: iteration)
     end
   end
 end

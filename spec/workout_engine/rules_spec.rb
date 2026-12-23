@@ -32,9 +32,25 @@ RSpec.describe "V1 workout prescriptions" do
           band = case subtype
           when :recovery then [ 45, 55 ]
           when :endurance then [ 60, 75 ]
-          when :tempo then [ 78, 87 ]
-          when :sweet_spot then [ 88, 94 ]
-          when :threshold then workout.progression_level >= 5 ? [ 95, 100 ] : [ 95, 102 ]
+          when :tempo
+            if key == "surges"
+              step.label == "Tempo surge" ? [ 94, 100 ] : [ 76, 84 ]
+            else
+              [ 78, 87 ]
+            end
+          when :sweet_spot
+            case key
+            when "bursts" then step.label == "Threshold burst" ? [ 99, 105 ] : [ 86, 92 ]
+            when "progressive" then [ 86, 96 ]
+            else [ 88, 94 ]
+            end
+          when :threshold
+            upper = !workout.reason_codes.include?("short_main_set") && workout.progression_level >= 5
+            if key == "progressive"
+              upper ? [ 93, 102 ] : [ 93, 104 ]
+            else
+              upper ? [ 95, 100 ] : [ 95, 102 ]
+            end
           when :vo2_max then { 120 => [ 112, 118 ], 180 => [ 110, 116 ], 240 => [ 108, 114 ], 300 => [ 106, 112 ] }.fetch(step.duration_seconds)
           when :over_under then step.label == "Under" ? [ 88, 94 ] : [ 102, 108 ]
           end

@@ -51,10 +51,11 @@ RSpec.describe Planning::WeeklyLoadCap do
   end
 
   it "LOAD-002 lowers the main-set target within its allowed band before changing subtype or structure" do
-    original = definition
-    lowered = definition(load_adjustments: { "lower_targets" => true })
+    original = definition(variation_key: "broken")
+    lowered = definition(variation_key: "broken", load_adjustments: { "lower_targets" => true })
     result = reduce([ candidate(original, intent: "intervals") ], limit: between(original, lowered)).sole
     expect(result.definition.subtype).to eq("threshold")
+    expect(result.definition.variation_key).to eq("broken")
     expect(result.definition.load_adjustments).to eq("lower_targets" => true)
     expect(result.definition.steps.map(&:duration_seconds)).to eq(original.steps.map(&:duration_seconds))
     result.definition.steps.zip(original.steps).each do |after, before|
@@ -91,7 +92,7 @@ RSpec.describe Planning::WeeklyLoadCap do
   it "LOAD-002 exhausts valid options without shortening or raising load when the schedule is infeasible" do
     original = candidate(definition(progression_level: 7))
     result = reduce([ original ], limit: 1).sole
-    minimum = candidate(definition(load_adjustments: { "lower_targets" => true, "easy_filler" => true }))
+    minimum = candidate(definition(variation_key: "broken", load_adjustments: { "lower_targets" => true, "easy_filler" => true }))
     expect(result.estimated_tss).to eq(minimum.estimated_tss)
     expect(result.definition.progression_level).to eq(1)
     expect(result.definition.duration_minutes).to eq(90)
