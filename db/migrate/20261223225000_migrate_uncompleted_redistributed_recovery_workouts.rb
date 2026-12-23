@@ -1,6 +1,7 @@
 class MigrateUncompletedRedistributedRecoveryWorkouts < ActiveRecord::Migration[8.1]
   LEGACY_VARIATION_KEY = "redistributed_recovery".freeze
   TARGET_VARIATION_KEY = "standard".freeze
+  GENERATED_TSS_TOLERANCE = 0.01
 
   def up
     reset_model_columns!
@@ -34,16 +35,29 @@ class MigrateUncompletedRedistributedRecoveryWorkouts < ActiveRecord::Migration[
     definition = Workouts::DefinitionFactory.for(plan).for_workout(workout, variation_key: TARGET_VARIATION_KEY)
     metrics = Metrics::WorkoutCalculator.new(steps: definition.steps, ftp_watts: plan.ftp_watts_for_planning).call
     context = workout.generation_context
+
+    # Taper and illness re-entry workouts carry phase-specific purpose copy that
+    # DefinitionFactory does not reproduce; keep it when present.
     purpose = (context["maximum_level"] || context["return_ramp_stage"]) && workout.purpose.present? ? workout.purpose : definition.purpose
-    manual_level_override = context["generated_level"].present? && context["generated_level"] != definition.progression_level
-    track_generation = !manual_level_override && (workout.structured? || context.key?("generated_tss"))
 
     workout.apply_definition(
       definition,
       metrics,
       structured: workout.structured?,
-      track_generation: track_generation,
+      track_generation: track_generation_for?(workout, definition, context),
       purpose: purpose)
     workout.save!
+  end
+
+  # Only refresh generated_level/generated_tss for engine-generated workouts
+  # that have not been manually overridden (Harder/Easier/Longer/Shorter).
+  # Preserving pre-override baselines prevents manual choices from inflating
+  # future generated weekly load limits, and avoids stamping tracking metadata
+  # onto manually added workouts.
+  def track_generation_for?(workout, definition, context)
+    return false unless context.key?("generated_tss")
+    return false if context["generated_level"].present? && context["generated_level"] != definition.progression_level
+
+    workout.estimated_tss.present? && (workout.estimated_tss.to_f - context["generated_tss"].to_f).abs < GENERATED_TSS_TOLERANCE
   end
 end
