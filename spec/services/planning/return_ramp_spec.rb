@@ -128,37 +128,70 @@ RSpec.describe "OFF-001 return prescriptions", generated_workouts: true do
     expect(plan.planned_workouts.where(scheduled_on: today..today + 15).pluck(:duration_minutes)).to all(eq(30))
   end
 
-  it "PLN-021 keeps stage 3 Tempo on standard without advancing the Tempo cycle and preserves cycled archetypes on stage 4 and holiday resumption" do
-    prior(date: today - 7, subtype: :threshold, level: 2)
-    period
+  it "PLN-021 keeps stage 3 Tempo on standard without advancing the Tempo cycle when the underlying slot is tempo" do
+    short_plan = create(:training_plan, starts_on: today - 14, ends_on: today + 35, include_base: false, progression_mode: :continuous, hard_weeks_before_recovery: nil)
+    create(:plan_phase, training_plan: short_plan, starts_on: short_plan.starts_on, ends_on: short_plan.ends_on, kind: :build)
     mixed_slots = [
       { weekday: 1, duration_minutes: 90, intent: "threshold" },
       { weekday: 3, duration_minutes: 90, intent: "tempo" },
       { weekday: 6, duration_minutes: 90, intent: "threshold" }
     ]
-    Planning::FuturePrescriber.new(plan: plan, slots: mixed_slots).replace!(today..today + 28)
 
-    stage_three = plan.planned_workouts.find_by!(scheduled_on: today + 9)
+    travel_to(short_plan.starts_on) do
+      Planning::FuturePrescriber.new(plan: short_plan, slots: mixed_slots).replace!(short_plan.starts_on..today - 4)
+    end
+    pre_ramp_tempos = short_plan.planned_workouts.where(subtype: "tempo").order(:scheduled_on)
+    expect(pre_ramp_tempos.map(&:variation_key)).to eq(%w[standard surges])
+
+    create(:time_off_period, training_plan: short_plan, starts_on: today - 3, ends_on: today - 1, reason: :illness, return_ramp_days: 4)
+    Planning::FuturePrescriber.new(plan: short_plan, slots: mixed_slots).replace!(today..short_plan.ends_on)
+
+    stage_three = short_plan.planned_workouts.find_by!(scheduled_on: today + 2)
     expect(stage_three).to have_attributes(subtype: "tempo", variation_key: "standard", progression_level: 1)
     expect(stage_three.generation_context["return_ramp_stage"]).to eq(3)
 
-    baseline = Planning::PlanBuilder.new(
-      Planning::ExistingPlanConfiguration.new(plan: plan, availability: Planning::FuturePrescriber.new(plan: plan, slots: mixed_slots).slots)
-    ).preview.prescriptions.index_by(&:scheduled_on)
+    post_ramp_tempos = short_plan.planned_workouts.where(subtype: "tempo").where("scheduled_on > ?", today + 3).order(:scheduled_on)
+    expect(post_ramp_tempos.first(4).map(&:variation_key)).to eq(%w[broken pyramid standard surges])
+  end
 
-    stage_four = plan.planned_workouts.find_by!(scheduled_on: today + 12)
+  it "PLN-021 does not advance tempo or threshold cycles on break days, ramp stages 1-3, or non-tempo stage 3 Tempo, and preserves cycles on stage 4 and holiday resumption" do
+    short_plan = create(:training_plan, starts_on: today - 14, ends_on: today + 35, include_base: false, progression_mode: :continuous, hard_weeks_before_recovery: nil)
+    create(:plan_phase, training_plan: short_plan, starts_on: short_plan.starts_on, ends_on: short_plan.ends_on, kind: :build)
+    mixed_slots = [
+      { weekday: 1, duration_minutes: 90, intent: "threshold" },
+      { weekday: 3, duration_minutes: 90, intent: "tempo" },
+      { weekday: 6, duration_minutes: 90, intent: "threshold" }
+    ]
+
+    travel_to(short_plan.starts_on) do
+      Planning::FuturePrescriber.new(plan: short_plan, slots: mixed_slots).replace!(short_plan.starts_on..today - 4)
+    end
+    expect(short_plan.planned_workouts.where(subtype: "tempo").order(:scheduled_on).map(&:variation_key)).to eq(%w[standard surges])
+    expect(short_plan.planned_workouts.where(subtype: "threshold").order(:scheduled_on).map(&:variation_key)).to eq(%w[standard broken progressive])
+
+    ramp_period = create(:time_off_period, training_plan: short_plan, starts_on: today - 3, ends_on: today - 1, reason: :illness, return_ramp_days: 8)
+    Planning::FuturePrescriber.new(plan: short_plan, slots: mixed_slots).replace!(today..short_plan.ends_on)
+
+    stage_three = short_plan.planned_workouts.find_by!(scheduled_on: today + 5)
+    expect(stage_three).to have_attributes(subtype: "tempo", variation_key: "standard", progression_level: 1)
+    expect(stage_three.generation_context["return_ramp_stage"]).to eq(3)
+
+    stage_four = short_plan.planned_workouts.find_by!(scheduled_on: today + 7)
+    expect(stage_four).to have_attributes(subtype: "threshold", variation_key: "pyramid")
     expect(stage_four.generation_context["return_ramp_stage"]).to eq(4)
-    expect(baseline.fetch(stage_four.scheduled_on).variation_key).not_to eq("standard")
-    expect(stage_four.variation_key).to eq(baseline.fetch(stage_four.scheduled_on).variation_key)
 
-    later_tempos = plan.planned_workouts.where(subtype: "tempo").where("scheduled_on > ?", today + 15).order(:scheduled_on)
-    expect(later_tempos.map(&:variation_key)).to eq(later_tempos.map { |w| baseline.fetch(w.scheduled_on).variation_key })
+    post_ramp_tempos = short_plan.planned_workouts.where(subtype: "tempo").where("scheduled_on > ?", today + 7).order(:scheduled_on)
+    expect(post_ramp_tempos.first(2).map(&:variation_key)).to eq(%w[broken pyramid])
 
-    period.update!(reason: :holiday, return_ramp_days: nil)
-    plan.planned_workouts.planned.where("scheduled_on >= ?", today).destroy_all
-    Planning::FuturePrescriber.new(plan: plan, slots: mixed_slots).replace!(today..today + 28)
-    resumed = plan.planned_workouts.where(subtype: "threshold").where("scheduled_on >= ?", today).order(:scheduled_on)
-    expect(resumed.map(&:variation_key)).to eq(resumed.map { |w| baseline.fetch(w.scheduled_on).variation_key })
-    expect(resumed.map(&:variation_key).uniq.size).to be > 1
+    post_ramp_thresholds = short_plan.planned_workouts.where(subtype: "threshold").where("scheduled_on > ?", today + 7).order(:scheduled_on)
+    expect(post_ramp_thresholds.first(3).map(&:variation_key)).to eq(%w[standard broken progressive])
+
+    ramp_period.update!(reason: :holiday, return_ramp_days: nil)
+    short_plan.planned_workouts.planned.where("scheduled_on >= ?", today).destroy_all
+    Planning::FuturePrescriber.new(plan: short_plan, slots: mixed_slots).replace!(today..short_plan.ends_on)
+    resumed_thresholds = short_plan.planned_workouts.where(subtype: "threshold").where("scheduled_on >= ?", today).order(:scheduled_on)
+    expect(resumed_thresholds.first(4).map(&:variation_key)).to eq(%w[pyramid standard broken progressive])
+    resumed_tempos = short_plan.planned_workouts.where(subtype: "tempo").where("scheduled_on >= ?", today).order(:scheduled_on)
+    expect(resumed_tempos.first(2).map(&:variation_key)).to eq(%w[broken pyramid])
   end
 end

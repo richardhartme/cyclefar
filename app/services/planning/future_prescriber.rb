@@ -53,7 +53,7 @@ module Planning
           duration_minutes: item.duration_minutes,
           progression_level: item.progression_level,
           generation_context: @generation_contexts.fetch(item.scheduled_on, item.generation_context),
-          variation_key: item.definition&.variation_key,
+          variation_key: item.variation_key,
           name: item.name,
           purpose: item.purpose,
           detail_status: :outline)
@@ -68,7 +68,9 @@ module Planning
     end
 
     def prescriptions
-      PlanBuilder.new(ExistingPlanConfiguration.new(plan: @plan, availability: @slots)).preview.prescriptions
+      PlanBuilder.new(
+        ExistingPlanConfiguration.new(plan: @plan, availability: @slots),
+        time_off_timeline: timeline).preview.prescriptions
     end
 
     def prepared_prescription(item, dates)
@@ -98,11 +100,11 @@ module Planning
     def illness_reentry(item, period)
       ramp = ReturnRamp.new(ends_on: period.ends_on, days: period.return_ramp_days)
       stage = ramp.stage_on(item.scheduled_on)
-      subtype, level = case stage
-      when 0 then [ :recovery, nil ]
-      when 1 then [ :endurance, nil ]
-      when 2 then [ item.intensity? ? :tempo : :endurance, item.intensity? ? 1 : nil ]
-      else [ item.subtype, item.intensity? ? resumed_level(item, period) : nil ]
+      subtype, level, variation_key = case stage
+      when 0 then [ :recovery, nil, nil ]
+      when 1 then [ :endurance, nil, nil ]
+      when 2 then [ item.intensity? ? :tempo : :endurance, item.intensity? ? 1 : nil, nil ]
+      else [ item.subtype, item.intensity? ? resumed_level(item, period) : nil, item.variation_key ]
       end
       band = ramp.target_band(item.scheduled_on, intensity: item.intensity?)
       recalculate(
@@ -110,7 +112,7 @@ module Planning
         subtype: subtype,
         duration_minutes: Training::Rules.reduced_duration(item.duration_minutes, ramp.duration_factor(item.scheduled_on)),
         progression_level: level,
-        variation_key: (item.definition&.variation_key if stage == 3),
+        variation_key: variation_key,
         load_adjustments: band ? { "return_target_band" => band } : {},
         return_ramp_stage: stage + 1,
         purpose: "Return-to-training stage #{stage + 1} after #{period.reason.humanize.downcase}.")
@@ -129,7 +131,7 @@ module Planning
         subtype: item.subtype,
         duration_minutes: item.duration_minutes,
         progression_level: level,
-        variation_key: item.definition&.variation_key,
+        variation_key: item.variation_key,
         purpose: "Resuming progression after #{period.reason.humanize.downcase} time off.")
     end
 

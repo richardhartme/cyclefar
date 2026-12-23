@@ -1,8 +1,9 @@
 module Planning
   # Builds a training plan preview with workouts, weeks and load enforcement.
   class PlanBuilder
-    def initialize(configuration)
+    def initialize(configuration, time_off_timeline: nil)
       @configuration = configuration
+      @time_off_timeline = time_off_timeline
     end
 
     def preview
@@ -48,7 +49,7 @@ module Planning
 
         recovery = recovery_week?(date)
         subtype, level, duration, reason_codes = normal_attributes(slot, phase, date, interval_ordinals, recovery)
-        variation_key = variation_key_for(subtype, reason_codes, archetype_ordinals)
+        variation_key = variation_key_for(subtype, reason_codes, archetype_ordinals, date)
         prescriptions << Prescription.new(
           scheduled_on: date,
           kind: "workout",
@@ -137,9 +138,9 @@ module Planning
       PhaseProgression.level(date: date, kind: phase.kind, starts_on: phase.starts_on, ends_on: phase.ends_on)
     end
 
-    def variation_key_for(subtype, reason_codes, archetype_ordinals)
+    def variation_key_for(subtype, reason_codes, archetype_ordinals, date)
       key = subtype.to_s
-      if Training::Rules::INTENSITY_SUBTYPES.include?(key) && !reason_codes.include?("taper_reduced_intensity")
+      if cycle_archetype?(key, reason_codes, date)
         keys = Workouts::Variations.keys_for(key)
         ordinal = archetype_ordinals[key]
         archetype_ordinals[key] += 1
@@ -147,6 +148,12 @@ module Planning
       else
         Workouts::Variations.default_key(key)
       end
+    end
+
+    def cycle_archetype?(subtype, reason_codes, date)
+      Training::Rules::INTENSITY_SUBTYPES.include?(subtype) &&
+        !reason_codes.include?("taper_reduced_intensity") &&
+        !@time_off_timeline&.suppresses_archetype_cycle?(date)
     end
 
     def evaluate(prescription)
