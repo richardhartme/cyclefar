@@ -191,7 +191,7 @@ resource :garmin_import, only: :create
 - Model guards and PostgreSQL triggers protect completed workouts, steps and feedback, even against direct SQL. Another trigger lets an `Activity` link only to a completed workout of the same rider; it may be relinked, replaced or removed. The schema dump is `db/structure.sql`.
 - Scheduling uses `date` and `Date.current` in the London time zone; weeks start Monday. Exported events use local midnight.
 - Percentage steps are canonical; watts are derived for future workouts and frozen at completion.
-- `TrainingPlan#engine_version` records `v1` as metadata only; engine classes live directly under `Training` and `Planning`.
+- `TrainingPlan#engine_version` records `Training::Rules::ENGINE_VERSION` (`v1.1` for new plans, retaining `v1` on existing plans) as metadata only; engine classes live directly under `Training` and `Planning`.
 - `PlannedWorkout#generation_context` keeps unbiased baselines, automatic load and level references and ceilings apart from one-off edits.
 - API keys (Intervals.icu, and Garmin under ADR 0002) use Active Record Encryption and filtered parameters. Passwords use `has_secure_password`; database sessions are identified by signed, permanent, HttpOnly, SameSite=Lax cookies. Client errors are generic, never echoing external responses or secrets.
 
