@@ -4,7 +4,8 @@ require Rails.root.join("db/migrate/20261223225000_migrate_uncompleted_redistrib
 RSpec.describe MigrateUncompletedRedistributedRecoveryWorkouts do
   def build_legacy_workout(plan:, phase:, scheduled_on:, subtype: :threshold, duration_minutes: 60,
     progression_level: 3, variation_key: "redistributed_recovery", detail_status: :structured,
-    status: :planned, load_adjustments: {}, generation_context: {}, purpose: nil)
+    status: :planned, load_adjustments: {}, generation_context: {}, purpose: nil,
+    track_generation: detail_status == :structured)
     definition = Workouts::DefinitionFactory.for(plan).build(
       kind: "workout",
       subtype: subtype,
@@ -26,11 +27,18 @@ RSpec.describe MigrateUncompletedRedistributedRecoveryWorkouts do
       definition,
       metrics,
       structured: detail_status == :structured,
-      track_generation: detail_status == :structured,
-      baseline_level: progression_level,
+      track_generation: track_generation,
+      baseline_level: (progression_level if track_generation),
       **extra)
     workout.save!
     workout
+  end
+
+  def expect_metrics_to_match(workout, expected_metrics)
+    expect(workout.estimated_np_watts.to_f).to be_within(0.001).of(expected_metrics.estimated_np_watts)
+    expect(workout.estimated_if.to_f).to be_within(0.0001).of(expected_metrics.estimated_if)
+    expect(workout.estimated_tss.to_f).to be_within(0.001).of(expected_metrics.estimated_tss)
+    expect(workout.estimated_work_kj.to_f).to be_within(0.001).of(expected_metrics.estimated_work_kj)
   end
 
   it "rebuilds an uncompleted planned structured redistributed_recovery workout onto standard" do
@@ -59,10 +67,7 @@ RSpec.describe MigrateUncompletedRedistributedRecoveryWorkouts do
     recovery_steps = steps.select { |step| step.group_key == "recovery" }
     expect(recovery_steps.map(&:duration_seconds)).to eq([ 240, 240, 240 ])
     recalculated = Metrics::WorkoutCalculator.new(steps: steps, ftp_watts: 260).call
-    expect(workout.estimated_np_watts.to_f).to be_within(0.001).of(recalculated.estimated_np_watts)
-    expect(workout.estimated_if.to_f).to be_within(0.0001).of(recalculated.estimated_if)
-    expect(workout.estimated_tss.to_f).to be_within(0.001).of(recalculated.estimated_tss)
-    expect(workout.estimated_work_kj.to_f).to be_within(0.001).of(recalculated.estimated_work_kj)
+    expect_metrics_to_match(workout, recalculated)
     expect(workout.generation_context["generated_level"]).to eq(3)
     expect(workout.generation_context["generated_tss"].to_f).to be_within(0.001).of(recalculated.estimated_tss)
     expect(workout.generation_context["baseline_level"]).to eq(3)
@@ -103,10 +108,7 @@ RSpec.describe MigrateUncompletedRedistributedRecoveryWorkouts do
       progression_level: 2,
       name: "Sweet Spot 3x10")
     expect(outline.workout_steps.reload).to be_empty
-    expect(outline.estimated_np_watts.to_f).to be_within(0.001).of(expected_metrics.estimated_np_watts)
-    expect(outline.estimated_if.to_f).to be_within(0.0001).of(expected_metrics.estimated_if)
-    expect(outline.estimated_tss.to_f).to be_within(0.001).of(expected_metrics.estimated_tss)
-    expect(outline.estimated_work_kj.to_f).to be_within(0.001).of(expected_metrics.estimated_work_kj)
+    expect_metrics_to_match(outline, expected_metrics)
     expect(outline.generation_context).to eq("maximum_level" => 4)
     expect(outline).to be_valid
   end
@@ -221,6 +223,60 @@ RSpec.describe MigrateUncompletedRedistributedRecoveryWorkouts do
     expect(manually_hardened.progression_level).to eq(4)
     expect(manually_hardened.generation_context["generated_level"]).to eq(3)
     expect(manually_hardened.generation_context["generated_tss"]).to eq(68.5)
+  end
+
+  it "preserves generated_tss baselines on manually Longer-edited workouts and leaves manually added workouts untracked" do
+    profile = create(:rider_profile, ftp_watts: 260)
+    plan = create(:training_plan, user: profile.user, initial_ftp_watts: 260)
+    phase = create(:plan_phase, training_plan: plan, kind: :build, starts_on: plan.starts_on, ends_on: plan.ends_on, position: 1)
+
+    manually_lengthened = build_legacy_workout(
+      plan: plan,
+      phase: phase,
+      scheduled_on: plan.starts_on + 2,
+      subtype: :threshold,
+      duration_minutes: 60,
+      progression_level: 3)
+    original_generated_tss = manually_lengthened.generation_context.fetch("generated_tss")
+    Workouts::ManualEditor.new(manually_lengthened).apply!(action: :longer)
+    manually_lengthened.reload
+    expect(manually_lengthened.duration_minutes).to eq(75)
+    expect(manually_lengthened.variation_key).to eq("redistributed_recovery")
+    expect(manually_lengthened.generation_context["generated_tss"]).to eq(original_generated_tss)
+
+    manually_added = build_legacy_workout(
+      plan: plan,
+      phase: phase,
+      scheduled_on: plan.starts_on + 4,
+      subtype: :sweet_spot,
+      duration_minutes: 60,
+      progression_level: 1,
+      generation_context: {},
+      track_generation: false)
+    expect(manually_added.generation_context).to eq({})
+
+    ActiveRecord::Migration.suppress_messages { described_class.new.up }
+
+    manually_lengthened.reload
+    expect(manually_lengthened).to have_attributes(
+      variation_key: "standard",
+      duration_minutes: 75,
+      progression_level: 3)
+    expect(manually_lengthened.workout_steps.reload.map(&:label)).not_to include("Easy after main set")
+    expect(manually_lengthened.generation_context["generated_level"]).to eq(3)
+    expect(manually_lengthened.generation_context["generated_tss"]).to eq(original_generated_tss)
+    expect(manually_lengthened.estimated_tss.to_f).not_to be_within(0.01).of(original_generated_tss.to_f)
+
+    manually_added.reload
+    expect(manually_added).to have_attributes(
+      variation_key: "standard",
+      subtype: "sweet_spot",
+      duration_minutes: 60,
+      progression_level: 1)
+    expect(manually_added.workout_steps.reload.map(&:label)).not_to include("Easy after main set")
+    expect(manually_added.generation_context).to eq({})
+    expect(manually_added.generation_context).not_to have_key("generated_level")
+    expect(manually_added.generation_context).not_to have_key("generated_tss")
   end
 
   it "never modifies completed redistributed_recovery workouts and keeps immutability triggers intact" do
