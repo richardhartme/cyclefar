@@ -1,6 +1,8 @@
 module Workouts
   # Builds aerobic/endurance main set segments with variations (steady, alternating, undulating, progressive, stepped pyramid).
   class AerobicSetBuilder
+    Definition = Data.define(:steps, :summary)
+
     def initialize(subtype:, duration_seconds:, variation_key:)
       @subtype = subtype.to_sym
       @duration = duration_seconds
@@ -17,40 +19,46 @@ module Workouts
 
     def build_recovery
       rules = Training::Rules
-      if @variation_key == "steady"
-        [ steady(@duration, rules::TARGETS[:recovery]) ].freeze
+      band = rules::TARGETS[:recovery].join("–")
+      case @variation_key
+      when "steady"
+        Definition.new(
+          steps: [ steady(@duration, rules::TARGETS[:recovery]) ].freeze,
+          summary: "Easy steady riding at #{band}% FTP".freeze)
+      when "gentle_ramp"
+        Definition.new(
+          steps: [ ramp("Gentle recovery progression", @duration, rules::RECOVERY_RAMP_START, rules::RECOVERY_RAMP_END) ].freeze,
+          summary: "Gentle recovery ramp within #{band}% FTP".freeze)
       else
-        [ StepDefinition.new(
-          kind: "ramp",
-          label: "Gentle recovery progression",
-          duration_seconds: @duration,
-          target_low_pct_ftp: rules::RECOVERY_RAMP_START[0],
-          target_high_pct_ftp: rules::RECOVERY_RAMP_START[1],
-          end_target_low_pct_ftp: rules::RECOVERY_RAMP_END[0],
-          end_target_high_pct_ftp: rules::RECOVERY_RAMP_END[1],
-          group_key: "main") ].freeze
+        raise ArgumentError, "unsupported variation key"
       end
     end
 
     def build_endurance
       rules = Training::Rules
+      low = rules::ENDURANCE_LOW_TARGET.join("–")
+      high = rules::ENDURANCE_HIGH_TARGET.join("–")
       case @variation_key
       when "sustained"
-        [ steady(@duration, rules::ENDURANCE_STEADY_TARGET) ].freeze
+        Definition.new(
+          steps: [ steady(@duration, rules::ENDURANCE_STEADY_TARGET) ].freeze,
+          summary: "Steady endurance at #{rules::ENDURANCE_STEADY_TARGET.join('–')}% FTP".freeze)
+      when "alternating"
+        Definition.new(
+          steps: build_oscillating_endurance,
+          summary: "Alternating low/high endurance at #{low} / #{high}% FTP".freeze)
+      when "undulating"
+        Definition.new(
+          steps: build_oscillating_endurance,
+          summary: "Undulating endurance between #{low} and #{high}% FTP".freeze)
       when "progressive"
-        [ StepDefinition.new(
-          kind: "ramp",
-          label: "Progressive endurance",
-          duration_seconds: @duration,
-          target_low_pct_ftp: rules::ENDURANCE_LOW_TARGET[0],
-          target_high_pct_ftp: rules::ENDURANCE_LOW_TARGET[1],
-          end_target_low_pct_ftp: rules::ENDURANCE_HIGH_TARGET[0],
-          end_target_high_pct_ftp: rules::ENDURANCE_HIGH_TARGET[1],
-          group_key: "main") ].freeze
+        Definition.new(
+          steps: [ ramp("Progressive endurance", @duration, rules::ENDURANCE_LOW_TARGET, rules::ENDURANCE_HIGH_TARGET) ].freeze,
+          summary: "Progressive endurance from #{low}% to #{high}% FTP".freeze)
       when "stepped_pyramid"
-        build_stepped_pyramid
-      when "alternating", "undulating"
-        build_oscillating_endurance
+        Definition.new(
+          steps: build_stepped_pyramid,
+          summary: "Stepped endurance pyramid through #{rules::ENDURANCE_LOW_TARGET[0]}–#{rules::ENDURANCE_HIGH_TARGET[1]}% FTP".freeze)
       else
         raise ArgumentError, "unsupported variation key"
       end
@@ -85,11 +93,7 @@ module Workouts
         if @variation_key == "alternating"
           steady(seconds, start_target).with(label: index.even? ? "Low endurance" : "High endurance")
         else
-          steady(seconds, start_target).with(
-            kind: "ramp",
-            label: index.even? ? "Rising endurance" : "Falling endurance",
-            end_target_low_pct_ftp: end_target[0],
-            end_target_high_pct_ftp: end_target[1])
+          ramp(index.even? ? "Rising endurance" : "Falling endurance", seconds, start_target, end_target)
         end
       end.freeze
     end
@@ -101,6 +105,18 @@ module Workouts
         duration_seconds: seconds,
         target_low_pct_ftp: target[0],
         target_high_pct_ftp: target[1],
+        group_key: group)
+    end
+
+    def ramp(label, seconds, start_target, end_target, group = "main")
+      StepDefinition.new(
+        kind: "ramp",
+        label: label,
+        duration_seconds: seconds,
+        target_low_pct_ftp: start_target[0],
+        target_high_pct_ftp: start_target[1],
+        end_target_low_pct_ftp: end_target[0],
+        end_target_high_pct_ftp: end_target[1],
         group_key: group)
     end
   end

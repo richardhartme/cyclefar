@@ -57,10 +57,10 @@ module Workouts
       remaining = @duration_minutes * 60 - (warm + cool).sum(&:duration_seconds)
       main = AerobicSetBuilder.new(subtype: @subtype, duration_seconds: remaining, variation_key: @variation_key).call
       Result.new(
-        steps: positioned(warm + main + cool),
+        steps: positioned(warm + main.steps + cool),
         progression_level: nil,
         name_suffix: "#{@duration_minutes} min".freeze,
-        summary: aerobic_summary.freeze,
+        summary: main.summary,
         shortened: false,
         compressed: false)
     end
@@ -78,23 +78,6 @@ module Workouts
         target_low_pct_ftp: target[0],
         target_high_pct_ftp: target[1],
         group_key: "filler")
-    end
-
-    def aerobic_summary
-      rules = Training::Rules
-      if @subtype == :recovery
-        band = rules::TARGETS[:recovery].join("–")
-        @variation_key == "steady" ? "Easy steady riding at #{band}% FTP" : "Gentle recovery ramp within #{band}% FTP"
-      else
-        band = rules::ENDURANCE_STEADY_TARGET.join("–")
-        case @variation_key
-        when "sustained" then "Steady endurance at #{band}% FTP"
-        when "alternating" then "Alternating low/high endurance at #{rules::ENDURANCE_LOW_TARGET.join('–')} / #{rules::ENDURANCE_HIGH_TARGET.join('–')}% FTP"
-        when "undulating" then "Undulating endurance between #{rules::ENDURANCE_LOW_TARGET.join('–')} and #{rules::ENDURANCE_HIGH_TARGET.join('–')}% FTP"
-        when "progressive" then "Progressive endurance from #{rules::ENDURANCE_LOW_TARGET.join('–')}% to #{rules::ENDURANCE_HIGH_TARGET.join('–')}% FTP"
-        when "stepped_pyramid" then "Stepped endurance pyramid through #{rules::ENDURANCE_LOW_TARGET[0]}–#{rules::ENDURANCE_HIGH_TARGET[1]}% FTP"
-        end
-      end
     end
   end
 end

@@ -29,7 +29,7 @@ group owning plan lock / transaction
     note right of Selector
       ExactDurationFitter takes fit_aerobic;
       generated progression_level is nil.
-      Endurance: sustained / alternating / undulating.
+      Endurance: sustained / alternating / undulating / progressive / stepped_pyramid.
       Recovery: steady / gentle_ramp.
     end note
   end
