@@ -170,7 +170,7 @@ RSpec.describe "CYF-6 proposal freshness", type: :service, generated_workouts: t
   it "invalidates a material replan after its changed source is edited again" do
     target
     proposal = Planning::MaterialChangeProposal.new(target).replace!(material_change: true)
-    Workouts::ManualEditor.new(target).apply!(action: :same)
+    Workouts::ManualEditor.new(target).apply!(action: :shorter)
     expect_unavailable(proposal, Adaptations::ProposalFreshness::STALE_MESSAGE)
   end
 

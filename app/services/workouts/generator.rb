@@ -9,7 +9,7 @@ module Workouts
       @phase = member!(phase, rules::PHASES, "phase")
       @goal = member!(goal, rules::GOALS, "goal")
       @discipline = member!(discipline, rules::DISCIPLINES, "discipline")
-      keys = Variations.keys_for(@subtype)
+      keys = Variations.supported_keys_for(@subtype)
       @variation_key = member!(variation_key || Variations.default_key(@subtype), keys, "variation key")
       unless duration_minutes.is_a?(Integer) && duration_minutes >= rules::MINIMUM_DURATION_MINUTES
         raise ArgumentError, "duration_minutes must be a whole number of at least #{rules::MINIMUM_DURATION_MINUTES}"
