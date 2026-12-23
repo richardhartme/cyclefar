@@ -7,18 +7,21 @@ RSpec.describe "Deterministic workout variations" do
 
     (1..7).to_a.product([ 30, 45, 60, 75, 90, 120 ]).each do |level, duration|
       it "WKO-004 preserves intent and load for #{subtype} level #{level}, #{duration} min" do
-        variants = keys.first(2).map do |key|
+        variants = keys.map do |key|
           Workouts::Generator.new(subtype: subtype, progression_level: level, duration_minutes: duration, variation_key: key).call
         end
-        first, second = variants
-        expect(first.steps.map { |step| step.to_h.except(:label, :group_key, :group_iteration) }).not_to eq(
-          second.steps.map { |step| step.to_h.except(:label, :group_key, :group_iteration) }
-        )
-        expect(first.progression_level).to eq(second.progression_level)
+        structures = variants.map { |workout| workout.steps.map { |step| step.to_h.except(:label, :group_key, :group_iteration) } }
+        expect(structures.uniq.size).to eq(variants.size)
+        expect(variants.map(&:progression_level).uniq.size).to eq(1)
         metrics = variants.map { |workout| Metrics::WorkoutCalculator.new(steps: workout.steps, ftp_watts: 260).call }
-        expect((metrics[0].estimated_if - metrics[1].estimated_if).abs).to be <= 0.03
+        baseline = metrics.first
+        metrics.drop(1).each do |variant|
+          expect((variant.estimated_if - baseline.estimated_if).abs).to be <= 0.03
+          expect((variant.estimated_tss / baseline.estimated_tss - 1).abs).to be <= 0.05
+        end
         # Both directions matter because the deterministic cycle wraps back to the first variation.
-        metrics.permutation.each do |before, after|
+        metrics.each_cons(2).to_a.push([ metrics.last, metrics.first ]).each do |before, after|
+          expect((after.estimated_if - before.estimated_if).abs).to be <= 0.03
           expect((after.estimated_tss / before.estimated_tss - 1).abs).to be <= 0.05
         end
       end
@@ -38,7 +41,7 @@ RSpec.describe "Deterministic workout variations" do
         expect(keys).not_to include("redistributed_recovery")
       end
       expect(described_class.keys_for(:recovery)).to eq(%w[steady gentle_ramp])
-      expect(described_class.keys_for(:endurance)).to eq(%w[sustained alternating undulating])
+      expect(described_class.keys_for(:endurance)).to eq(%w[sustained alternating undulating progressive stepped_pyramid])
       expect(described_class.keys_for(:opener)).to eq(%w[activation])
       expect { described_class.keys_for(nil) }.to raise_error(ArgumentError)
       expect { described_class.keys_for(:unknown) }.to raise_error(ArgumentError)
@@ -58,7 +61,10 @@ RSpec.describe "Deterministic workout variations" do
       expect(described_class.next_key("steady", subtype: :recovery)).to eq("gentle_ramp")
       expect(described_class.next_key("gentle_ramp", subtype: :recovery)).to eq("steady")
       expect(described_class.next_key("sustained", subtype: :endurance)).to eq("alternating")
-      expect(described_class.next_key("undulating", subtype: :endurance)).to eq("sustained")
+      expect(described_class.next_key("alternating", subtype: :endurance)).to eq("undulating")
+      expect(described_class.next_key("undulating", subtype: :endurance)).to eq("progressive")
+      expect(described_class.next_key("progressive", subtype: :endurance)).to eq("stepped_pyramid")
+      expect(described_class.next_key("stepped_pyramid", subtype: :endurance)).to eq("sustained")
       expect(described_class.next_key("activation", subtype: :opener)).to eq("activation")
       intensity_subtypes.each do |subtype|
         keys = described_class.keys_for(subtype)
@@ -98,7 +104,7 @@ RSpec.describe "Deterministic workout variations" do
       end
       expect(described_class.for_generation(:opener)).to eq("activation")
       [ "endurance", :endurance ].each do |subtype|
-        expect(described_class.for_generation(subtype)).to be_in(%w[sustained alternating undulating])
+        expect(described_class.for_generation(subtype)).to be_in(%w[sustained alternating undulating progressive stepped_pyramid])
       end
     end
 

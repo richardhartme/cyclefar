@@ -99,7 +99,7 @@ RSpec.describe Planning::WeeklyLoadCap do
     expect(reduce([ original.with(adjustable: false) ], limit: 1)).to eq([ original.with(adjustable: false) ])
   end
 
-  %w[sustained alternating undulating].each do |profile|
+  %w[sustained alternating undulating progressive stepped_pyramid].each do |profile|
     it "WKO-009 keeps the #{profile} endurance profile even when its minimum load exceeds the cap" do
       original = definition(subtype: :endurance, variation_key: profile)
       result = reduce([ candidate(original) ], limit: 1).sole

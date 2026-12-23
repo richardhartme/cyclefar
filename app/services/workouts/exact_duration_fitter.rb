@@ -91,6 +91,8 @@ module Workouts
         when "sustained" then "Steady endurance at #{band}% FTP"
         when "alternating" then "Alternating low/high endurance at #{rules::ENDURANCE_LOW_TARGET.join('–')} / #{rules::ENDURANCE_HIGH_TARGET.join('–')}% FTP"
         when "undulating" then "Undulating endurance between #{rules::ENDURANCE_LOW_TARGET.join('–')} and #{rules::ENDURANCE_HIGH_TARGET.join('–')}% FTP"
+        when "progressive" then "Progressive endurance from #{rules::ENDURANCE_LOW_TARGET.join('–')}% to #{rules::ENDURANCE_HIGH_TARGET.join('–')}% FTP"
+        when "stepped_pyramid" then "Stepped endurance pyramid through #{rules::ENDURANCE_LOW_TARGET[0]}–#{rules::ENDURANCE_HIGH_TARGET[1]}% FTP"
         end
       end
     end

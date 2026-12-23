@@ -62,7 +62,7 @@ RSpec.describe Planning::WorkoutBuilder, generated_workouts: true do
   it "FBK-003 saves an initial endurance profile and keeps it stable across repeat detail reads" do
     workout = outline(subtype: :endurance, intent: :endurance, progression_level: nil, variation_key: nil)
     described_class.new(plan).build_for_completion!(workout)
-    expect(workout.variation_key).to be_in(%w[sustained alternating undulating])
+    expect(workout.variation_key).to be_in(%w[sustained alternating undulating progressive stepped_pyramid])
     before = snapshot(workout)
     described_class.new(plan).build_for_completion!(workout)
     expect(snapshot(workout)).to eq(before)
