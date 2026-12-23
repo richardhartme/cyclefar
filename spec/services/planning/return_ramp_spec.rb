@@ -19,7 +19,7 @@ RSpec.describe "OFF-001 return prescriptions", generated_workouts: true do
     workout
   end
 
-  %w[sustained alternating undulating].each do |profile|
+  %w[sustained alternating undulating progressive stepped_pyramid].each do |profile|
     it "keeps all four stages bounded through initial #{profile} selection and later materialisation" do
       prior(date: today - 7)
       period

@@ -101,6 +101,14 @@ RSpec.describe Workouts::DirectionalAdjustment do
     harder = adjust(easier.definition, :harder)
     expect(harder.definition.variation_key).to eq("alternating")
     expect { adjust(harder.definition, :harder) }.to raise_error(described_class::LimitReached)
+
+    progressive = generate(subtype: :endurance, variation: "progressive")
+    expect(adjust(progressive, :easier).definition.variation_key).to eq("sustained")
+    expect { adjust(progressive, :harder) }.to raise_error(described_class::LimitReached)
+
+    pyramid = generate(subtype: :endurance, variation: "stepped_pyramid")
+    expect { adjust(pyramid, :easier) }.to raise_error(described_class::LimitReached)
+    expect(adjust(pyramid, :harder).definition.variation_key).to eq("alternating")
   end
 
   it "WKO-004 retains the shortened main set when higher requested levels cannot fit" do

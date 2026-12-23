@@ -11,7 +11,7 @@ RSpec.describe "LOAD-002 actual generated load", generated_workouts: true do
     [ workout.reload.attributes, workout.workout_steps.reload.map(&:attributes) ]
   end
 
-  %w[alternating undulating].each do |profile|
+  %w[alternating undulating progressive].each do |profile|
     it "rechecks randomly chosen #{profile} endurance load rather than relying on the sustained forecast" do
       reference = generated_workout(plan: plan, phase: phase, date: today - 7, subtype: :endurance, duration: 60, variation: "alternating")
       fixed = snapshot(reference)
