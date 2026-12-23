@@ -4,10 +4,9 @@ module Workouts
     class Base
       include Support
 
-      def initialize(subtype:, progression_level:, variation_key: nil, shortened: false)
+      def initialize(subtype:, progression_level:, shortened: false)
         @subtype = subtype.to_sym
         @level = progression_level
-        @variation_key = variation_key
         @shortened = shortened
       end
     end
