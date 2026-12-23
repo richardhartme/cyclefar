@@ -73,4 +73,33 @@ RSpec.describe IntervalsIcu::WorkoutSerializer, generated_workouts: true do
       ].join("\n"))
     expect(pyramid_payload[:description]).not_to match(/\b\d{3}W\b/)
   end
+
+  it "ICU-001 serializes VO2 Max and Over-Unders structural archetypes with valid Intervals.icu step lines" do
+    cases = [
+      [ :vo2_max, "micro_intervals", 3, "- VO2 60s on 1m 113-119%", "- VO2 30s off 30s 55-63%" ],
+      [ :vo2_max, "hard_start", 3, "- VO2 hard start 1m 114-120%", "- VO2 settle 2m 108-114%" ],
+      [ :vo2_max, "descending", 3, "- VO2 Max 4m 108-114%", "- VO2 Max 3m30s 110-116%" ],
+      [ :over_under, "tight", 4, "- Under 1m 85-91%", "- Over 1m 99-105%" ],
+      [ :over_under, "ramped", 4, "- Under to Over 3m ramp 88-102%", "- Over to Under 1m ramp 104-90%" ]
+    ]
+
+    cases.each do |subtype, variation_key, level, first_line, second_line|
+      definition = Workouts::Generator.new(
+        subtype: subtype,
+        duration_minutes: 90,
+        progression_level: level,
+        variation_key: variation_key).call
+      metrics = Metrics::WorkoutCalculator.new(steps: definition.steps, ftp_watts: 260).call
+      workout = create(:planned_workout, :structured, subtype: subtype, duration_minutes: 90)
+      workout.apply_definition(definition, metrics)
+      workout.save!
+
+      payload = described_class.new(workout: workout.reload, ftp_watts: 260).payload(external_id: "cyclefar-workout-#{workout.id}")
+
+      expect(payload[:name]).to eq(definition.name)
+      expect(payload[:moving_time]).to eq(5400)
+      expect(payload[:description]).to include(first_line, second_line)
+      expect(payload[:description]).not_to match(/\b\d{3}W\b/)
+    end
+  end
 end

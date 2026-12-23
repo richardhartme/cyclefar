@@ -182,6 +182,8 @@ RSpec.describe Workouts::ManualEditor, type: :service, generated_workouts: true 
 
   it "WKO-004 honours the reduced-period ceiling even without a saved maximum" do
     create(:time_off_period, training_plan: plan, reason: :illness, starts_on: plan.starts_on, ends_on: plan.starts_on, return_ramp_days: 7)
+    described_class.new(workout).apply!(action: :harder)
+    expect(workout.reload).to have_attributes(progression_level: 3, variation_key: "tight")
     before = persisted_state(workout)
     expect { described_class.new(workout).apply!(action: :harder) }.to raise_error(ArgumentError, /No higher-load option/)
     expect(persisted_state(workout)).to eq(before)

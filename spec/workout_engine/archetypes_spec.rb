@@ -323,10 +323,8 @@ RSpec.describe "Structural intensity archetypes (v1.1)" do
   end
 
   describe "Threshold archetypes" do
-    it "declares standard, broken, progressive, pyramid in order and leaves vo2_max and over_under at standard" do
+    it "declares standard, broken, progressive, pyramid in order" do
       expect(Workouts::Variations.keys_for(:threshold)).to eq(%w[standard broken progressive pyramid])
-      expect(Workouts::Variations.keys_for(:vo2_max)).to eq(%w[standard])
-      expect(Workouts::Variations.keys_for(:over_under)).to eq(%w[standard])
     end
 
     describe "broken" do
