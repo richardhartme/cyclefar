@@ -6,6 +6,7 @@ module Planning
     :subtype,
     :duration_minutes,
     :progression_level,
+    :variation_key,
     :phase,
     :recovery_week,
     :name,
@@ -15,7 +16,8 @@ module Planning
     :reason_codes,
     :definition) do
     def initialize(scheduled_on:, kind:, intent: nil, subtype: nil, duration_minutes: nil, progression_level: nil,
-      phase:, recovery_week: false, name: nil, purpose: nil, main_set_summary: nil, metrics: nil, reason_codes: [], definition: nil)
+      variation_key: nil, phase:, recovery_week: false, name: nil, purpose: nil, main_set_summary: nil, metrics: nil,
+      reason_codes: [], definition: nil)
       super(
         scheduled_on: scheduled_on,
         kind: -kind.to_s,
@@ -23,6 +25,7 @@ module Planning
         subtype: subtype && -subtype.to_s,
         duration_minutes: duration_minutes,
         progression_level: progression_level,
+        variation_key: variation_key && -variation_key.to_s,
         phase: -phase.to_s,
         recovery_week: recovery_week,
         name: name && -name,

@@ -150,6 +150,74 @@ RSpec.describe Workouts::DirectionalAdjustment do
     expect { adjust(current, :harder) }.to raise_error(described_class::LimitReached)
   end
 
+  it "WKO-004 preserves the current non-standard archetype across progression levels whenever it moves displayed TSS" do
+    cases = [
+      [ :tempo, "surges", 4, 90, :easier, 3 ],
+      [ :tempo, "pyramid", 3, 90, :harder, 4 ],
+      [ :sweet_spot, "bursts", 4, 90, :easier, 3 ],
+      [ :sweet_spot, "progressive", 3, 90, :harder, 4 ],
+      [ :threshold, "pyramid", 4, 90, :easier, 2 ],
+      [ :threshold, "progressive", 2, 90, :harder, 3 ],
+      [ :vo2_max, "hard_start", 4, 90, :easier, 3 ],
+      [ :vo2_max, "micro_intervals", 3, 90, :harder, 4 ],
+      [ :over_under, "ramped", 4, 90, :easier, 3 ],
+      [ :over_under, "tight", 3, 90, :harder, 4 ]
+    ]
+    cases.each do |subtype, variation, level, duration, action, expected_level|
+      result = adjust(generate(subtype: subtype, variation: variation, level: level, duration: duration), action)
+      expect(result.definition).to have_attributes(
+        subtype: subtype.to_s,
+        variation_key: variation,
+        progression_level: expected_level)
+      comparison = action == :easier ? :< : :>
+      expect(result.metrics.estimated_tss.round.public_send(comparison, result.current_metrics.estimated_tss.round)).to be(true)
+    end
+  end
+
+  it "WKO-004 switches archetype only when the current archetype cannot move displayed TSS at the candidate level" do
+    vo2_floor = adjust(generate(subtype: :vo2_max, variation: "standard", level: 1, duration: 60), :easier)
+    expect(vo2_floor.definition).to have_attributes(progression_level: 1, variation_key: "micro_intervals")
+    expect(vo2_floor.metrics.estimated_tss.round).to be < vo2_floor.current_metrics.estimated_tss.round
+
+    ou_floor = adjust(generate(subtype: :over_under, variation: "standard", level: 1, duration: 60), :easier)
+    expect(ou_floor.definition).to have_attributes(progression_level: 1, variation_key: "tight")
+    expect(ou_floor.metrics.estimated_tss.round).to be < ou_floor.current_metrics.estimated_tss.round
+
+    vo2_ceiling = adjust(generate(subtype: :vo2_max, variation: "standard", level: 7, duration: 90), :harder)
+    expect(vo2_ceiling.definition).to have_attributes(progression_level: 7, variation_key: "descending")
+    expect(vo2_ceiling.metrics.estimated_tss.round).to be > vo2_ceiling.current_metrics.estimated_tss.round
+  end
+
+  %i[tempo sweet_spot threshold vo2_max over_under].each do |subtype|
+    (Workouts::Variations.keys_for(subtype) - [ "standard" ]).each do |variation|
+      it "WKO-004 reaches a finite limit without cycling for #{subtype} #{variation} across representative durations" do
+        [ :easier, :harder ].each do |action|
+          [ 30, 60, 90 ].each do |duration|
+            current = generate(subtype: subtype, variation: variation, level: action == :easier ? 7 : 1, duration: duration)
+            seen = []
+            stopped = false
+            20.times do
+              begin
+                result = adjust(current, action)
+              rescue described_class::LimitReached
+                stopped = true
+                break
+              end
+              comparison = action == :easier ? :< : :>
+              expect(result.metrics.estimated_tss.public_send(comparison, result.current_metrics.estimated_tss)).to be(true)
+              expect(result.metrics.estimated_tss.round.public_send(comparison, result.current_metrics.estimated_tss.round)).to be(true)
+              expect(result.definition.steps.sum(&:duration_seconds)).to eq(duration * 60)
+              expect(seen).not_to include(result.definition.steps)
+              seen << result.definition.steps
+              current = result.definition
+            end
+            expect(stopped).to be(true)
+          end
+        end
+      end
+    end
+  end
+
   it "WKO-004 selects the same canonical replacement for identical inputs" do
     current = generate(subtype: :over_under, variation: "redistributed_recovery")
     first = adjust(current, :easier)

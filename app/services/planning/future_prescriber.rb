@@ -110,6 +110,7 @@ module Planning
         subtype: subtype,
         duration_minutes: Training::Rules.reduced_duration(item.duration_minutes, ramp.duration_factor(item.scheduled_on)),
         progression_level: level,
+        variation_key: (item.definition&.variation_key if stage == 3),
         load_adjustments: band ? { "return_target_band" => band } : {},
         return_ramp_stage: stage + 1,
         purpose: "Return-to-training stage #{stage + 1} after #{period.reason.humanize.downcase}.")
@@ -128,6 +129,7 @@ module Planning
         subtype: item.subtype,
         duration_minutes: item.duration_minutes,
         progression_level: level,
+        variation_key: item.definition&.variation_key,
         purpose: "Resuming progression after #{period.reason.humanize.downcase} time off.")
     end
 
@@ -148,14 +150,14 @@ module Planning
         maximum: item.phase == "taper" ? item.generation_context["maximum_level"] : nil)
     end
 
-    def recalculate(item, subtype:, duration_minutes:, progression_level:, purpose:, load_adjustments: {}, return_ramp_stage: nil)
+    def recalculate(item, subtype:, duration_minutes:, progression_level:, purpose:, variation_key: nil, load_adjustments: {}, return_ramp_stage: nil)
       level = progression_level || 1
       definition = Workouts::DefinitionFactory.for(@plan).build(
         kind: "workout",
         subtype: subtype,
         duration_minutes: duration_minutes,
         progression_level: level,
-        variation_key: Workouts::Variations.default_key(subtype),
+        variation_key: variation_key || Workouts::Variations.default_key(subtype),
         phase: item.phase,
         load_adjustments: (item.phase == "taper" ? item.definition.load_adjustments : {}).merge(load_adjustments))
       context = item.generation_context.merge("load_adjustments" => definition.load_adjustments)
@@ -169,6 +171,7 @@ module Planning
         subtype: definition.subtype,
         duration_minutes: duration_minutes,
         progression_level: definition.progression_level,
+        variation_key: definition.variation_key,
         name: definition.name,
         purpose: purpose,
         main_set_summary: definition.main_set_summary,

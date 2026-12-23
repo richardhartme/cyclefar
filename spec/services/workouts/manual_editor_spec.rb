@@ -14,6 +14,64 @@ RSpec.describe Workouts::ManualEditor, type: :service, generated_workouts: true 
     expect(endurance.workout_steps.sum(:duration_seconds)).to eq(3600)
   end
 
+  it "WKO-004 cycles Same cleanly through every archetype for all intensity and endurance subtypes within tolerance" do
+    (%i[tempo sweet_spot threshold vo2_max over_under endurance]).each_with_index do |subtype, offset|
+      keys = Workouts::Variations.keys_for(subtype)
+      level = Training::Rules::LADDERS.key?(subtype) ? 3 : nil
+      target = generated_workout(
+        plan: plan,
+        phase: phase,
+        date: plan.starts_on + 2 + offset,
+        subtype: subtype,
+        level: level || 1,
+        duration: 60,
+        variation: keys.first)
+      baseline_tss = target.estimated_tss
+      baseline_if = target.estimated_if
+      visited = [ target.variation_key ]
+
+      keys.length.times do
+        previous_tss = target.estimated_tss
+        previous_if = target.estimated_if
+        result = described_class.new(target).apply!(action: :same)
+        target.reload
+        visited << target.variation_key
+        expect(result.material_change).to be(false)
+        expect(target).to have_attributes(subtype: subtype.to_s, duration_minutes: 60)
+        expect(target.workout_steps.sum(:duration_seconds)).to eq(3600)
+        expect((target.estimated_tss / baseline_tss - 1).abs).to be <= Training::Rules::SAME_TSS_TOLERANCE
+        expect((target.estimated_if - baseline_if).abs).to be <= Training::Rules::SAME_IF_TOLERANCE
+        expect((target.estimated_tss / previous_tss - 1).abs).to be <= Training::Rules::SAME_TSS_TOLERANCE
+        expect((target.estimated_if - previous_if).abs).to be <= Training::Rules::SAME_IF_TOLERANCE
+      end
+
+      expect(visited).to eq(keys + [ keys.first ])
+    end
+  end
+
+  it "WKO-004 preserves non-standard archetypes on Easier, Harder, Shorter, Longer and resets cleanly on Change Workout" do
+    pyramid = generated_workout(plan: plan, phase: phase, date: plan.starts_on + 2, subtype: :threshold, level: 5, duration: 90, variation: "pyramid")
+    described_class.new(pyramid).apply!(action: :easier)
+    expect(pyramid.reload).to have_attributes(subtype: "threshold", progression_level: 4, variation_key: "pyramid")
+    described_class.new(pyramid).apply!(action: :harder)
+    expect(pyramid.reload).to have_attributes(subtype: "threshold", progression_level: 5, variation_key: "pyramid")
+
+    described_class.new(pyramid).apply!(action: :shorter)
+    expect(pyramid.reload).to have_attributes(subtype: "threshold", duration_minutes: 75, variation_key: "pyramid")
+    expect(pyramid.workout_steps.sum(:duration_seconds)).to eq(75 * 60)
+
+    described_class.new(pyramid).apply!(action: :longer)
+    expect(pyramid.reload).to have_attributes(subtype: "threshold", duration_minutes: 90, variation_key: "pyramid")
+    expect(pyramid.workout_steps.sum(:duration_seconds)).to eq(90 * 60)
+
+    described_class.new(pyramid).apply!(action: :change, subtype: :vo2_max, duration_minutes: 60)
+    expect(pyramid.reload).to have_attributes(subtype: "vo2_max", duration_minutes: 60, variation_key: "standard")
+
+    allow(Workouts::Variations).to receive(:for_generation).with(:endurance).and_return("progressive")
+    described_class.new(pyramid).apply!(action: :change, subtype: :endurance, duration_minutes: 75)
+    expect(pyramid.reload).to have_attributes(subtype: "endurance", duration_minutes: 75, variation_key: "progressive", progression_level: nil)
+  end
+
   it "WKO-004 steps a legacy redistributed_recovery workout cleanly off the retired variation on Same shuffle" do
     workout.update!(variation_key: "redistributed_recovery")
     before = workout.estimated_tss

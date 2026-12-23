@@ -50,6 +50,22 @@ RSpec.describe Planning::WeeklyLoadCap do
     expect(result.definition.load_adjustments).to be_empty
   end
 
+  it "LOAD-002 evaluates expanded intensity archetypes before lowering targets and keeps non-standard archetypes on level/target/filler reductions" do
+    vo2_standard = definition(subtype: :vo2_max, progression_level: 1, duration_minutes: 60, variation_key: "standard")
+    vo2_micro = definition(subtype: :vo2_max, progression_level: 1, duration_minutes: 60, variation_key: "micro_intervals")
+    variation_options = Planning::LoadReduction.options(vo2_standard, stage: :variation, intent: "vo2_max")
+    expect(variation_options.map(&:variation_key)).to eq(%w[micro_intervals hard_start descending])
+
+    reduced = reduce([ candidate(vo2_standard) ], limit: between(vo2_standard, vo2_micro)).sole
+    expect(reduced.definition).to have_attributes(subtype: "vo2_max", progression_level: 1, variation_key: "micro_intervals")
+    expect(reduced.definition.load_adjustments).to be_empty
+
+    pyramid = definition(subtype: :threshold, progression_level: 5, duration_minutes: 90, variation_key: "pyramid")
+    expect(Planning::LoadReduction.options(pyramid, stage: :level, intent: "threshold").map(&:variation_key).uniq).to eq([ "pyramid" ])
+    expect(Planning::LoadReduction.options(pyramid, stage: :target, intent: "threshold").sole.variation_key).to eq("pyramid")
+    expect(Planning::LoadReduction.options(pyramid, stage: :filler, intent: "threshold").sole.variation_key).to eq("pyramid")
+  end
+
   it "LOAD-002 lowers the main-set target within its allowed band before changing subtype or structure" do
     original = definition(variation_key: "broken")
     lowered = definition(variation_key: "broken", load_adjustments: { "lower_targets" => true })

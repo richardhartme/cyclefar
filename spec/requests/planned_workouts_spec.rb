@@ -104,6 +104,41 @@ RSpec.describe "Planned workouts", type: :request, generated_workouts: true do
     expect(Nokogiri::HTML(response.body).css('form[action*="/adaptation_proposals/"]')).to be_empty
   end
 
+  it "WKO-004 / WKO-005 handles Same, Easier, Harder, Shorter, Longer and Change Workout with structural archetypes" do
+    source = generated_workout(plan: plan, phase: phase, date: plan.starts_on + 2, subtype: :threshold, level: 4, duration: 90, variation: "standard")
+
+    post shuffle_planned_workout_path(source), params: { action_kind: "same" }
+    expect(response).to redirect_to(planned_workout_path(source))
+    expect(source.reload).to have_attributes(variation_key: "broken", name: "Threshold Broken 3x(2x5)")
+    expect(plan.adaptation_proposals).to be_empty
+    follow_redirect!
+    expect(response.body).to include("Threshold Broken 3x(2x5)")
+
+    post shuffle_planned_workout_path(source), params: { action_kind: "same" }
+    expect(source.reload).to have_attributes(variation_key: "progressive", name: "Threshold Progressive 3x10")
+
+    post shuffle_planned_workout_path(source), params: { action_kind: "easier" }
+    expect(source.reload).to have_attributes(variation_key: "progressive", progression_level: 2, name: "Threshold Progressive 3x8")
+
+    post shuffle_planned_workout_path(source), params: { action_kind: "harder" }
+    expect(source.reload).to have_attributes(variation_key: "progressive", progression_level: 3, name: "Threshold Progressive 4x8")
+
+    post shuffle_planned_workout_path(source), params: { action_kind: "shorter" }
+    expect(source.reload).to have_attributes(variation_key: "progressive", duration_minutes: 75)
+
+    post shuffle_planned_workout_path(source), params: { action_kind: "longer" }
+    expect(source.reload).to have_attributes(variation_key: "progressive", duration_minutes: 90)
+
+    post change_planned_workout_path(source), params: { subtype: "vo2_max", duration_minutes: 60 }
+    expect(response).to redirect_to(planned_workout_path(source))
+    expect(source.reload).to have_attributes(subtype: "vo2_max", variation_key: "standard", duration_minutes: 60)
+
+    post shuffle_planned_workout_path(source), params: { action_kind: "same" }
+    expect(source.reload).to have_attributes(subtype: "vo2_max", variation_key: "micro_intervals")
+    follow_redirect!
+    expect(response.body).to include("VO2 Max 60/30s")
+  end
+
   it "WKO-005 changes a workout to an opener through the detail page" do
     post change_planned_workout_path(workout), params: { subtype: "opener", duration_minutes: 45 }
 

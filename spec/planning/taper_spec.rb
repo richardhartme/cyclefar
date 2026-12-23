@@ -37,6 +37,8 @@ RSpec.describe "PLN-022 staged taper" do
     expect(last.map(&:subtype)).to eq([ "threshold" ])
     expect(first.map { |item| item.definition.load_adjustments.fetch("main_set_factor") }).to all(eq(0.75))
     expect(last.sole.definition.load_adjustments.fetch("main_set_factor")).to eq(0.60)
+    expect((first + last).map { |item| item.definition.variation_key }).to all(eq("standard"))
+    expect((first + last).map(&:name)).to eq([ "Threshold tapered intervals", "VO2 Max tapered intervals", "Threshold tapered intervals" ])
     expect(preview.prescriptions.find { |item| item.kind == "opener" }.scheduled_on).to eq(event - 1)
     expect(preview.prescriptions.find { |item| item.kind == "event" }.scheduled_on).to eq(event)
     expect(preview.prescriptions.select { |item| item.kind == "workout" && item.scheduled_on >= event - 2 }).not_to include(have_attributes(subtype: "vo2_max"))
