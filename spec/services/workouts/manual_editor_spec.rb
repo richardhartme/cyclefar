@@ -15,9 +15,26 @@ RSpec.describe Workouts::ManualEditor, type: :service do
   end
 
   it "WKO-004 shuffles Same deterministically while preserving subtype, duration and approximate load" do
+    endurance = create(:planned_workout, :structured, training_plan: plan, plan_phase: phase, subtype: :endurance, intent: :endurance, progression_level: nil, variation_key: "sustained", scheduled_on: plan.starts_on + 2)
+    definition = Workouts::Generator.new(subtype: :endurance, duration_minutes: 60, phase: :base, goal: :increase_ftp, discipline: :road, variation_key: "sustained").call
+    metrics = Metrics::WorkoutCalculator.new(steps: definition.steps, ftp_watts: plan.initial_ftp_watts).call
+    endurance.workout_steps.destroy_all
+    endurance.assign_attributes(name: definition.name, purpose: definition.purpose, estimated_np_watts: metrics.estimated_np_watts, estimated_if: metrics.estimated_if, estimated_tss: metrics.estimated_tss, estimated_work_kj: metrics.estimated_work_kj)
+    definition.steps.each { |step| endurance.workout_steps.build(step.to_h) }
+    endurance.save!
+
+    before = endurance.estimated_tss
+    described_class.new(endurance).apply!(action: :same)
+    expect(endurance.reload).to have_attributes(subtype: "endurance", duration_minutes: 60, variation_key: "alternating")
+    expect((endurance.estimated_tss / before - 1).abs).to be <= 0.05
+    expect(endurance.workout_steps.sum(:duration_seconds)).to eq(3600)
+  end
+
+  it "WKO-004 steps a legacy redistributed_recovery workout cleanly off the retired variation on Same shuffle" do
+    workout.update!(variation_key: "redistributed_recovery")
     before = workout.estimated_tss
     described_class.new(workout).apply!(action: :same)
-    expect(workout.reload).to have_attributes(subtype: "threshold", duration_minutes: 60, variation_key: "redistributed_recovery")
+    expect(workout.reload).to have_attributes(subtype: "threshold", duration_minutes: 60, variation_key: "standard")
     expect((workout.estimated_tss / before - 1).abs).to be <= 0.05
     expect(workout.workout_steps.sum(:duration_seconds)).to eq(3600)
   end

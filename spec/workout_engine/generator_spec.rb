@@ -19,7 +19,7 @@ RSpec.describe Workouts::Generator do
         expect(workout.progression_level).to be_between(1, level)
       end
       expect(workout.subtype).to eq(subtype.to_s)
-      expect(workout.engine_version).to eq("v1")
+      expect(workout.engine_version).to eq("v1.1")
       expect(workout.steps.first.group_key).to eq("warm_up")
       expect(workout.steps.last.group_key).to eq("cool_down")
       expect(workout.steps.first.duration_seconds).to be >= (subtype == :endurance ? 480 : 300)

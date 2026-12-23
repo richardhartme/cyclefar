@@ -1,14 +1,22 @@
 module Workouts
-  # Manages variation keys for workouts (sustained, alternating, undulating, redistributed recovery).
+  # Manages active and legacy variation keys per workout subtype.
   module Variations
     def self.keys_for(subtype)
       rules = Training::Rules
-      case subtype&.to_sym
+      key = subtype&.to_sym
+      case key
       when :endurance then rules::ENDURANCE_VARIATION_KEYS
       when :recovery then rules::RECOVERY_VARIATION_KEYS
-      when :opener then [ "activation" ]
-      else rules::INTENSITY_VARIATION_KEYS
+      when :opener then rules::OPENER_VARIATION_KEYS
+      else
+        rules::INTENSITY_VARIATION_KEYS.fetch(key) do
+          raise ArgumentError, "unsupported subtype"
+        end
       end
+    end
+
+    def self.supported_keys_for(subtype)
+      keys_for(subtype) + legacy_keys_for(subtype)
     end
 
     def self.default_key(subtype)
@@ -16,16 +24,26 @@ module Workouts
     end
 
     def self.for_generation(subtype, current_key: nil)
-      subtype = subtype&.to_sym
-      subtype == :endurance ? keys_for(subtype).sample : current_key || default_key(subtype)
+      keys = keys_for(subtype)
+      subtype.to_sym == :endurance ? keys.sample : current_key || keys.first
     end
 
-    def self.next_key(key, subtype: nil)
+    def self.next_key(key, subtype:)
       keys = keys_for(subtype)
       index = keys.index(key.to_s)
-      raise ArgumentError, "unknown variation key" unless index
+      return keys[(index + 1) % keys.length] if index
 
-      keys[(index + 1) % keys.length]
+      if legacy_keys_for(subtype).include?(key.to_s)
+        return keys.find { |candidate| candidate != "standard" } || "standard"
+      end
+
+      raise ArgumentError, "unknown variation key"
     end
+
+    def self.legacy_keys_for(subtype)
+      rules = Training::Rules
+      rules::INTENSITY_VARIATION_KEYS.key?(subtype&.to_sym) ? rules::LEGACY_INTENSITY_VARIATION_KEYS : [].freeze
+    end
+    private_class_method :legacy_keys_for
   end
 end

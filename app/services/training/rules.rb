@@ -18,7 +18,7 @@ module Training
       [ (duration * factor).round, MINIMUM_DURATION_MINUTES ].max
     end
 
-    ENGINE_VERSION = "v1".freeze
+    ENGINE_VERSION = "v1.1".freeze
     MINIMUM_DURATION_MINUTES = 30
     MINIMUM_STEP_SECONDS = 30
     SHORTER_LONGER_STEP_MINUTES = 15
@@ -40,8 +40,15 @@ module Training
     INTENSITY_SUBTYPES = %w[tempo sweet_spot threshold vo2_max over_under].freeze
     COMPARABLE_FAMILIES = deep_freeze([ %w[tempo sweet_spot threshold], %w[vo2_max over_under] ])
     MAXIMUM_TARGET_PCT = 120
-    INTENSITY_VARIATION_KEYS = %w[standard redistributed_recovery].freeze
+    INTENSITY_VARIATION_KEYS = deep_freeze(
+      tempo: %w[standard],
+      sweet_spot: %w[standard],
+      threshold: %w[standard],
+      vo2_max: %w[standard],
+      over_under: %w[standard])
+    LEGACY_INTENSITY_VARIATION_KEYS = %w[redistributed_recovery].freeze
     RECOVERY_VARIATION_KEYS = %w[steady gentle_ramp].freeze
+    OPENER_VARIATION_KEYS = %w[activation].freeze
     VARIATION_RECOVERY_SHIFT_SECONDS = 30
     SAME_TSS_TOLERANCE = 0.05
     SAME_IF_TOLERANCE = 0.03
