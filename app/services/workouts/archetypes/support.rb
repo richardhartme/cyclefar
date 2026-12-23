@@ -55,6 +55,10 @@ module Workouts
         rules = Training::Rules
         upper_threshold? ? rules::UPPER_THRESHOLD_TARGET : rules::TARGETS.fetch(@subtype)
       end
+
+      def over_under_cycle
+        Training::Rules::OVER_UNDER_CYCLES.fetch(@shortened ? 0 : @level - 1)
+      end
     end
   end
 end

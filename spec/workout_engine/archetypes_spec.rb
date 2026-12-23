@@ -66,10 +66,15 @@ RSpec.describe "Structural intensity archetypes (v1.1)" do
       workout = generate(subtype: subtype, variation: variation, level: level, duration: duration)
 
       expect(workout.steps.sum(&:duration_seconds)).to eq(duration * 60)
+      expect(workout.steps.map(&:position)).to eq((1..workout.steps.length).to_a)
       expect(workout.progression_level).to eq(standard.progression_level)
+      expect(workout.steps.map { |step| step.to_h.except(:position) }).not_to eq(
+        standard.steps.map { |step| step.to_h.except(:position) })
       expect(workout.steps.map(&:duration_seconds)).to all(be >= 30)
       expect(workout.steps.map { |step| step.duration_seconds % 30 }).to all(eq(0))
+      expect(workout.steps.map(&:target_low_pct_ftp)).to all(be > 0)
       expect(workout.steps.map(&:target_high_pct_ftp)).to all(be <= 120)
+      expect(workout.steps.filter_map(&:end_target_low_pct_ftp)).to all(be > 0)
       expect(workout.steps.filter_map(&:end_target_high_pct_ftp)).to all(be <= 120)
 
       standard_metrics = metrics_for(standard)
@@ -425,6 +430,275 @@ RSpec.describe "Structural intensity archetypes (v1.1)" do
       it "meets all duration, safety, calibration, load_adjustment and serialization invariants" do
         assert_archetype_invariants(subtype: :threshold, variation: "pyramid")
         assert_load_adjustments_and_serialization(subtype: :threshold, variation: "pyramid")
+      end
+    end
+  end
+
+  describe "VO2 Max archetypes" do
+    it "declares standard, micro_intervals, hard_start, descending in order" do
+      expect(Workouts::Variations.keys_for(:vo2_max)).to eq(%w[standard micro_intervals hard_start descending])
+    end
+
+    describe "micro_intervals" do
+      it "WKO-002 builds 60/30s micro-interval sets with exact structure, name and summary" do
+        l3 = generate(subtype: :vo2_max, variation: "micro_intervals", level: 3, duration: 60)
+        expect(l3.name).to eq("VO2 Max 60/30s (3x5)")
+        expect(l3.main_set_summary).to eq("3 x (5 x 60 sec on / 30 sec off), 3 min recovery between sets")
+        expect(l3.progression_level).to eq(3)
+        expect(l3.steps.sum(&:duration_seconds)).to eq(3600)
+
+        main = l3.steps.select { |step| step.group_key == "main" }
+        expect(main.length).to eq(15)
+        expect(main.map(&:label).uniq).to eq([ "VO2 60s on" ])
+        expect(main.map(&:duration_seconds).uniq).to eq([ 60 ])
+        expect(main.map { |step| [ step.target_low_pct_ftp, step.target_high_pct_ftp ] }.uniq).to eq([ [ 113, 119 ] ])
+        expect(main.group_by(&:group_iteration).transform_values(&:size)).to eq(1 => 5, 2 => 5, 3 => 5)
+
+        offs = l3.steps.select { |step| step.label == "VO2 30s off" }
+        expect(offs.length).to eq(12)
+        expect(offs).to all(
+          have_attributes(
+            duration_seconds: 30,
+            target_low_pct_ftp: 55.0,
+            target_high_pct_ftp: 63.0,
+            group_key: "recovery",
+            group_iteration: nil))
+
+        set_recoveries = l3.steps.select { |step| step.label == "Recovery between efforts" }
+        expect(set_recoveries.map(&:duration_seconds)).to eq([ 180, 180 ])
+        expect(set_recoveries).to all(
+          have_attributes(
+            target_low_pct_ftp: 50.0,
+            target_high_pct_ftp: 60.0,
+            group_key: "recovery",
+            group_iteration: nil))
+      end
+
+      it "formats half-minute inter-set recovery with one decimal and uses short form at 30 minutes" do
+        l4 = generate(subtype: :vo2_max, variation: "micro_intervals", level: 4, duration: 60)
+        expect(l4.name).to eq("VO2 Max 60/30s (3x6)")
+        expect(l4.main_set_summary).to eq("3 x (6 x 60 sec on / 30 sec off), 3.5 min recovery between sets")
+
+        short = generate(subtype: :vo2_max, variation: "micro_intervals", level: 7, duration: 30)
+        expect(short.name).to eq("VO2 Max 60/30s (2x4)")
+        expect(short.main_set_summary).to eq("2 x (4 x 60 sec on / 30 sec off), 6 min recovery between sets")
+        expect(short.reason_codes).to include("short_main_set", "compressed_warm_up")
+        expect(short.steps.sum(&:duration_seconds)).to eq(1800)
+      end
+
+      it "updates tapered VO2 60s on step labels to match shortened durations and serializes accurately" do
+        tapered = generate(
+          subtype: :vo2_max,
+          variation: "micro_intervals",
+          level: 3,
+          duration: 60,
+          load_adjustments: { "main_set_factor" => 0.60 })
+        main = tapered.steps.select { |step| step.group_key == "main" }
+        shortened_steps = main.select { |step| step.duration_seconds == 30 }
+        unchanged_steps = main.select { |step| step.duration_seconds == 60 }
+
+        expect(shortened_steps).not_to be_empty
+        expect(shortened_steps.map(&:label).uniq).to eq([ "VO2 30s on" ])
+        expect(unchanged_steps.map(&:label).uniq).to eq([ "VO2 60s on" ])
+        expect(main).to all(satisfy { |step| step.label == "VO2 #{step.duration_seconds}s on" })
+
+        description = serialize(tapered)[:description]
+        expect(description).to include("- VO2 30s on 30s 113-119%")
+        expect(description).not_to include("- VO2 60s on 30s")
+      end
+
+      it "meets all duration, safety, calibration, load_adjustment and serialization invariants" do
+        assert_archetype_invariants(subtype: :vo2_max, variation: "micro_intervals")
+        assert_load_adjustments_and_serialization(subtype: :vo2_max, variation: "micro_intervals")
+      end
+    end
+
+    describe "hard_start" do
+      it "WKO-002 opens 3-minute intervals with a 60s hard start capped at 120% and settles below base" do
+        l3 = generate(subtype: :vo2_max, variation: "hard_start", level: 3, duration: 60)
+        expect(l3.name).to eq("VO2 Max Hard-Start 5x3")
+        expect(l3.main_set_summary).to eq("5 x 3 min (60 sec hard start + settle), 3 min recovery between blocks")
+        expect(l3.steps.sum(&:duration_seconds)).to eq(3600)
+
+        blocks = l3.steps.select { |step| step.group_key == "main" }.group_by(&:group_iteration)
+        expect(blocks.keys).to eq([ 1, 2, 3, 4, 5 ])
+        blocks.each_value do |pair|
+          expect(pair.length).to eq(2)
+          expect(pair[0]).to have_attributes(label: "VO2 hard start", duration_seconds: 60, target_low_pct_ftp: 114.0, target_high_pct_ftp: 120.0)
+          expect(pair[1]).to have_attributes(label: "VO2 settle", duration_seconds: 120, target_low_pct_ftp: 108.0, target_high_pct_ftp: 114.0)
+        end
+
+        recoveries = l3.steps.select { |step| step.group_key == "recovery" }
+        expect(recoveries.map(&:duration_seconds)).to eq([ 180, 180, 180, 180 ])
+      end
+
+      it "uses a 30s hard start on 2-minute intervals, 60s on 5-minute intervals, and supports short 30-min fits" do
+        l1 = generate(subtype: :vo2_max, variation: "hard_start", level: 1, duration: 60)
+        expect(l1.name).to eq("VO2 Max Hard-Start 5x2")
+        expect(l1.main_set_summary).to eq("5 x 2 min (30 sec hard start + settle), 3 min recovery between blocks")
+        first_pair = l1.steps.select { |step| step.group_key == "main" }.first(2)
+        expect(first_pair[0]).to have_attributes(duration_seconds: 30, target_low_pct_ftp: 116.0, target_high_pct_ftp: 120.0)
+        expect(first_pair[1]).to have_attributes(duration_seconds: 90, target_low_pct_ftp: 110.0, target_high_pct_ftp: 116.0)
+
+        l7 = generate(subtype: :vo2_max, variation: "hard_start", level: 7, duration: 90)
+        expect(l7.name).to eq("VO2 Max Hard-Start 5x5")
+        first_seven = l7.steps.select { |step| step.group_key == "main" }.first(2)
+        expect(first_seven[0]).to have_attributes(duration_seconds: 60, target_low_pct_ftp: 110.0, target_high_pct_ftp: 116.0)
+        expect(first_seven[1]).to have_attributes(duration_seconds: 240, target_low_pct_ftp: 104.0, target_high_pct_ftp: 110.0)
+
+        short = generate(subtype: :vo2_max, variation: "hard_start", level: 7, duration: 30)
+        expect(short.name).to eq("VO2 Max Hard-Start 4x2")
+        expect(short.reason_codes).to include("short_main_set")
+        expect(short.steps.sum(&:duration_seconds)).to eq(1800)
+      end
+
+      it "meets all duration, safety, calibration, load_adjustment and serialization invariants" do
+        assert_archetype_invariants(subtype: :vo2_max, variation: "hard_start")
+        assert_load_adjustments_and_serialization(subtype: :vo2_max, variation: "hard_start")
+      end
+    end
+
+    describe "descending" do
+      it "WKO-002 builds descending VO2 blocks with duration-banded targets, name and summary" do
+        l3 = generate(subtype: :vo2_max, variation: "descending", level: 3, duration: 60)
+        expect(l3.name).to eq("VO2 Max Descending 4-3.5-3-2.5-2")
+        expect(l3.main_set_summary).to eq("4-3.5-3-2.5-2 min descending intervals, 3 min recovery between blocks")
+        expect(l3.steps.sum(&:duration_seconds)).to eq(3600)
+
+        main = l3.steps.select { |step| step.group_key == "main" }
+        expect(main.map(&:label).uniq).to eq([ "VO2 Max" ])
+        expect(main.map(&:group_iteration)).to eq([ 1, 2, 3, 4, 5 ])
+        expect(main.map(&:duration_seconds)).to eq([ 240, 210, 180, 150, 120 ])
+        expect(main.map { |step| [ step.target_low_pct_ftp, step.target_high_pct_ftp ] }).to eq(
+          [ [ 108, 114 ], [ 110, 116 ], [ 110, 116 ], [ 112, 118 ], [ 112, 118 ] ])
+
+        recoveries = l3.steps.select { |step| step.group_key == "recovery" }
+        expect(recoveries.map(&:duration_seconds)).to eq([ 180, 180, 180, 180 ])
+      end
+
+      it "covers shortest and longest VO2 target bands and uses short 30-min form" do
+        l1 = generate(subtype: :vo2_max, variation: "descending", level: 1, duration: 60)
+        expect(l1.name).to eq("VO2 Max Descending 3-2.5-2-1.5-1")
+        main_one = l1.steps.select { |step| step.group_key == "main" }
+        expect(main_one.last(2).map { |step| [ step.target_low_pct_ftp, step.target_high_pct_ftp ] }).to eq([ [ 114, 120 ], [ 114, 120 ] ])
+
+        l5 = generate(subtype: :vo2_max, variation: "descending", level: 5, duration: 90)
+        expect(l5.name).to eq("VO2 Max Descending 5-4.5-4-3.5-3")
+        expect(l5.main_set_summary).to eq("5-4.5-4-3.5-3 min descending intervals, 4 min recovery between blocks")
+        main_five = l5.steps.select { |step| step.group_key == "main" }
+        expect(main_five.first(2).map { |step| [ step.target_low_pct_ftp, step.target_high_pct_ftp ] }).to eq([ [ 106, 112 ], [ 108, 114 ] ])
+
+        short = generate(subtype: :vo2_max, variation: "descending", level: 7, duration: 30)
+        expect(short.name).to eq("VO2 Max Descending 3-2-2-1")
+        expect(short.main_set_summary).to eq("3-2-2-1 min descending intervals, 3 min recovery between blocks")
+        expect(short.reason_codes).to include("short_main_set")
+        expect(short.steps.sum(&:duration_seconds)).to eq(1800)
+      end
+
+      it "meets all duration, safety, calibration, load_adjustment and serialization invariants" do
+        assert_archetype_invariants(subtype: :vo2_max, variation: "descending")
+        assert_load_adjustments_and_serialization(subtype: :vo2_max, variation: "descending")
+      end
+    end
+  end
+
+  describe "Over-Unders archetypes" do
+    it "declares standard, tight, ramped in order" do
+      expect(Workouts::Variations.keys_for(:over_under)).to eq(%w[standard tight ramped])
+    end
+
+    describe "tight" do
+      it "WKO-002 alternates 60s Under and 60s Over on even-minute blocks with exact name and summary" do
+        l4 = generate(subtype: :over_under, variation: "tight", level: 4, duration: 90)
+        expect(l4.name).to eq("Over-Unders 1:1 3x12")
+        expect(l4.main_set_summary).to eq("3 x 12 min (1 min under / 1 min over), 5 min recovery between blocks")
+        expect(l4.steps.sum(&:duration_seconds)).to eq(5400)
+
+        blocks = l4.steps.select { |step| step.group_key == "main" }.group_by(&:group_iteration)
+        expect(blocks.keys).to eq([ 1, 2, 3 ])
+        blocks.each_value do |segments|
+          expect(segments.map(&:label)).to eq([ "Under", "Over" ] * 6)
+          expect(segments.map(&:duration_seconds).uniq).to eq([ 60 ])
+          expect(segments.select { |step| step.label == "Under" }.map { |step| [ step.target_low_pct_ftp, step.target_high_pct_ftp ] }.uniq).to eq([ [ 85, 91 ] ])
+          expect(segments.select { |step| step.label == "Over" }.map { |step| [ step.target_low_pct_ftp, step.target_high_pct_ftp ] }.uniq).to eq([ [ 99, 105 ] ])
+        end
+
+        recoveries = l4.steps.select { |step| step.group_key == "recovery" }
+        expect(recoveries.map(&:duration_seconds)).to eq([ 300, 300 ])
+      end
+
+      it "starts and finishes odd-minute blocks on Under and uses short 30-min form" do
+        l1 = generate(subtype: :over_under, variation: "tight", level: 1, duration: 60)
+        expect(l1.name).to eq("Over-Unders 1:1 2x9")
+        blocks = l1.steps.select { |step| step.group_key == "main" }.group_by(&:group_iteration)
+        blocks.each_value do |segments|
+          expect(segments.map(&:label)).to eq([ "Under", "Over", "Under", "Over", "Under", "Over", "Under", "Over", "Under" ])
+        end
+
+        short = generate(subtype: :over_under, variation: "tight", level: 7, duration: 30)
+        expect(short.name).to eq("Over-Unders 1:1 2x6")
+        expect(short.main_set_summary).to eq("2 x 6 min (1 min under / 1 min over), 5 min recovery between blocks")
+        expect(short.reason_codes).to include("short_main_set")
+        expect(short.steps.sum(&:duration_seconds)).to eq(1800)
+      end
+
+      it "meets all duration, safety, calibration, load_adjustment and serialization invariants" do
+        assert_archetype_invariants(subtype: :over_under, variation: "tight")
+        assert_load_adjustments_and_serialization(subtype: :over_under, variation: "tight")
+      end
+    end
+
+    describe "ramped" do
+      it "WKO-002 builds ramped Under-to-Over and Over-to-Under cycles with exact name and summary" do
+        l4 = generate(subtype: :over_under, variation: "ramped", level: 4, duration: 90)
+        expect(l4.name).to eq("Over-Unders Ramped 3x12")
+        expect(l4.main_set_summary).to eq("3 x 12 min ramped over-unders (3 min up / 1 min down), 5 min recovery between blocks")
+        expect(l4.steps.sum(&:duration_seconds)).to eq(5400)
+
+        blocks = l4.steps.select { |step| step.group_key == "main" }.group_by(&:group_iteration)
+        expect(blocks.keys).to eq([ 1, 2, 3 ])
+        blocks.each_value do |segments|
+          expect(segments.length).to eq(6)
+          segments.each_slice(2) do |up, down|
+            expect(up).to have_attributes(
+              kind: "ramp",
+              label: "Under to Over",
+              duration_seconds: 180,
+              target_low_pct_ftp: 86.0,
+              target_high_pct_ftp: 90.0,
+              end_target_low_pct_ftp: 100.0,
+              end_target_high_pct_ftp: 104.0)
+            expect(down).to have_attributes(
+              kind: "ramp",
+              label: "Over to Under",
+              duration_seconds: 60,
+              target_low_pct_ftp: 102.0,
+              target_high_pct_ftp: 106.0,
+              end_target_low_pct_ftp: 88.0,
+              end_target_high_pct_ftp: 92.0)
+          end
+        end
+
+        expect(serialize(l4)[:description]).to include("- Under to Over 3m ramp 88-102%", "- Over to Under 1m ramp 104-90%")
+        recoveries = l4.steps.select { |step| step.group_key == "recovery" }
+        expect(recoveries.map(&:duration_seconds)).to eq([ 300, 300 ])
+      end
+
+      it "uses 2:1 cycles on level 6 and short 30-minute fits" do
+        l6 = generate(subtype: :over_under, variation: "ramped", level: 6, duration: 90)
+        expect(l6.name).to eq("Over-Unders Ramped 3x15")
+        expect(l6.main_set_summary).to eq("3 x 15 min ramped over-unders (2 min up / 1 min down), 6 min recovery between blocks")
+
+        short = generate(subtype: :over_under, variation: "ramped", level: 7, duration: 30)
+        expect(short.name).to eq("Over-Unders Ramped 2x6")
+        expect(short.main_set_summary).to eq("2 x 6 min ramped over-unders (2 min up / 1 min down), 5 min recovery between blocks")
+        expect(short.reason_codes).to include("short_main_set")
+        expect(short.steps.sum(&:duration_seconds)).to eq(1800)
+      end
+
+      it "meets all duration, safety, calibration, load_adjustment and serialization invariants" do
+        assert_archetype_invariants(subtype: :over_under, variation: "ramped")
+        assert_load_adjustments_and_serialization(subtype: :over_under, variation: "ramped")
       end
     end
   end
