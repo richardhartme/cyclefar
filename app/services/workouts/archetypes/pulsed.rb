@@ -1,19 +1,12 @@
 module Workouts
   module Archetypes
     # Builds repeating base + 30s surge/burst blocks (Tempo surges, Sweet Spot bursts).
-    class Pulsed
-      include Support
-
-      def initialize(subtype:, progression_level:, shortened: false)
-        @subtype = subtype.to_sym
-        @level = progression_level
-        @shortened = shortened
-      end
-
+    class Pulsed < Base
       def call
         rules = Training::Rules
-        repetitions, minutes, recovery = ladder_entry(subtype: @subtype, level: @level, shortened: @shortened)
-        cycle_minutes = (minutes % 4).zero? ? rules::SURGE_CYCLE_MINUTES[:divisible_by_four] : rules::SURGE_CYCLE_MINUTES[:default]
+        repetitions, minutes, recovery = ladder_entry
+        divisor = rules::SURGE_CYCLE_MINUTES[:divisible_by_four]
+        cycle_minutes = (minutes % divisor).zero? ? divisor : rules::SURGE_CYCLE_MINUTES[:default]
         surge_seconds = rules::SURGE_SECONDS
         base_seconds = cycle_minutes * 60 - surge_seconds
         spec = subtype_spec(rules)

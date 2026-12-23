@@ -1,15 +1,7 @@
 module Workouts
   module Archetypes
     # Builds symmetric duration pyramids (Tempo pyramid, Threshold pyramid).
-    class Pyramid
-      include Support
-
-      def initialize(subtype:, progression_level:, shortened: false)
-        @subtype = subtype.to_sym
-        @level = progression_level
-        @shortened = shortened
-      end
-
+    class Pyramid < Base
       def call
         rules = Training::Rules
         table = rules::PYRAMID_MAIN_SETS.fetch(@subtype)
@@ -17,7 +9,7 @@ module Workouts
         blocks = entry.fetch(:blocks)
         recovery_seconds = entry.fetch(:recovery_seconds)
         label = rules::SUBTYPE_NAMES.fetch(@subtype)
-        target = base_target(subtype: @subtype, level: @level, shortened: @shortened)
+        target = base_target
 
         steps = []
         blocks.each_with_index do |block_minutes, index|

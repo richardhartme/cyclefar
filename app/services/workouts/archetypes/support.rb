@@ -42,18 +42,18 @@ module Workouts
         end
       end
 
-      def ladder_entry(subtype:, level:, shortened:)
+      def ladder_entry
         rules = Training::Rules
-        shortened ? rules::SHORT_MAIN_SETS.fetch(subtype) : rules::LADDERS.fetch(subtype).fetch(level - 1)
+        @shortened ? rules::SHORT_MAIN_SETS.fetch(@subtype) : rules::LADDERS.fetch(@subtype).fetch(@level - 1)
       end
 
-      def base_target(subtype:, level:, shortened:)
+      def upper_threshold?
+        @subtype == :threshold && !@shortened && @level >= Training::Rules::UPPER_THRESHOLD_LEVEL
+      end
+
+      def base_target
         rules = Training::Rules
-        if subtype == :threshold && !shortened && level >= rules::UPPER_THRESHOLD_LEVEL
-          rules::UPPER_THRESHOLD_TARGET
-        else
-          rules::TARGETS.fetch(subtype)
-        end
+        upper_threshold? ? rules::UPPER_THRESHOLD_TARGET : rules::TARGETS.fetch(@subtype)
       end
     end
   end

@@ -1,18 +1,10 @@
 module Workouts
   module Archetypes
     # Builds progressive ramp blocks (Sweet Spot progressive, Threshold progressive).
-    class Progressive
-      include Support
-
-      def initialize(subtype:, progression_level:, shortened: false)
-        @subtype = subtype.to_sym
-        @level = progression_level
-        @shortened = shortened
-      end
-
+    class Progressive < Base
       def call
         rules = Training::Rules
-        repetitions, minutes, recovery = ladder_entry(subtype: @subtype, level: @level, shortened: @shortened)
+        repetitions, minutes, recovery = ladder_entry
         band = progressive_band(rules)
         label = "Progressive #{rules::SUBTYPE_NAMES.fetch(@subtype)}"
 
@@ -31,12 +23,7 @@ module Workouts
       private
 
       def progressive_band(rules)
-        key = if @subtype == :threshold && !@shortened && @level >= rules::UPPER_THRESHOLD_LEVEL
-          :upper_threshold
-        else
-          @subtype
-        end
-        rules::PROGRESSIVE_TARGETS.fetch(key)
+        rules::PROGRESSIVE_TARGETS.fetch(upper_threshold? ? :upper_threshold : @subtype)
       end
     end
   end

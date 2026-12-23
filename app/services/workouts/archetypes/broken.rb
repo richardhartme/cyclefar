@@ -1,23 +1,15 @@
 module Workouts
   module Archetypes
     # Splits each standard block into two equal halves with a brief easy float.
-    class Broken
-      include Support
-
-      def initialize(subtype:, progression_level:, shortened: false)
-        @subtype = subtype.to_sym
-        @level = progression_level
-        @shortened = shortened
-      end
-
+    class Broken < Base
       def call
         rules = Training::Rules
-        repetitions, minutes, recovery = ladder_entry(subtype: @subtype, level: @level, shortened: @shortened)
+        repetitions, minutes, recovery = ladder_entry
         half_seconds = minutes * 30
         float_seconds = float_duration_seconds(rules)
         inter_recovery_seconds = ((repetitions - 1) * recovery * 60 - repetitions * float_seconds) / (repetitions - 1)
         label = rules::SUBTYPE_NAMES.fetch(@subtype)
-        target = base_target(subtype: @subtype, level: @level, shortened: @shortened)
+        target = base_target
 
         steps = []
         repetitions.times do |index|

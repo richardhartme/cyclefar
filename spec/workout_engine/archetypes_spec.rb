@@ -80,37 +80,46 @@ RSpec.describe "Structural intensity archetypes (v1.1)" do
   end
 
   def assert_load_adjustments_and_serialization(subtype:, variation:)
-    base = generate(subtype: subtype, variation: variation, level: 3, duration: 90)
-    payload = serialize(base)
-    expect(payload[:name]).to eq(base.name)
-    expect(payload[:moving_time]).to eq(5400)
-    expect(payload[:description].lines.count).to eq(base.steps.count)
+    levels.product(durations).each do |level, duration|
+      expected_seconds = duration * 60
 
-    lowered = generate(subtype: subtype, variation: variation, level: 3, duration: 90, load_adjustments: { "lower_targets" => true })
-    lowered_main = lowered.steps.select { |step| step.group_key == "main" }
-    expect(lowered_main.all? { |step| step.target_high_pct_ftp == step.target_low_pct_ftp }).to be(true)
-    expect(lowered_main.select { |step| step.kind == "ramp" }.all? { |step| step.end_target_high_pct_ftp == step.end_target_low_pct_ftp }).to be(true)
-    expect(lowered.steps.sum(&:duration_seconds)).to eq(5400)
+      base = generate(subtype: subtype, variation: variation, level: level, duration: duration)
+      payload = serialize(base)
+      expect(payload[:name]).to eq(base.name)
+      expect(payload[:moving_time]).to eq(expected_seconds)
+      expect(payload[:description].lines.count).to eq(base.steps.count)
 
-    tapered = generate(subtype: subtype, variation: variation, level: 4, duration: 120, load_adjustments: { "main_set_factor" => 0.6 })
-    expect(tapered.name).to eq("#{Training::Rules::SUBTYPE_NAMES.fetch(subtype)} tapered intervals")
-    expect(tapered.steps.sum(&:duration_seconds)).to eq(7200)
-    expect(tapered.steps.map(&:duration_seconds)).to all(be >= 30)
-    expect(tapered.steps.map(&:target_high_pct_ftp)).to all(be <= 120)
+      lowered = generate(subtype: subtype, variation: variation, level: level, duration: duration, load_adjustments: { "lower_targets" => true })
+      lowered_main = lowered.steps.select { |step| step.group_key == "main" }
+      expect(lowered_main.all? { |step| step.target_high_pct_ftp == step.target_low_pct_ftp }).to be(true)
+      expect(lowered_main.select { |step| step.kind == "ramp" }.all? { |step| step.end_target_high_pct_ftp == step.end_target_low_pct_ftp }).to be(true)
+      expect(lowered.steps.sum(&:duration_seconds)).to eq(expected_seconds)
+      expect(serialize(lowered)[:description].lines.count).to eq(lowered.steps.count)
 
-    returned = generate(subtype: subtype, variation: variation, level: 3, duration: 60, load_adjustments: { "return_target_band" => [ 78, 87 ] })
-    expect(returned.steps.sum(&:duration_seconds)).to eq(3600)
-    returned.steps.each do |step|
-      targets = [ step.target_low_pct_ftp, step.target_high_pct_ftp, step.end_target_low_pct_ftp, step.end_target_high_pct_ftp ].compact
-      expect(targets).to all(be <= 87)
-      expect(targets).to all(be >= 78) if step.group_key == "main"
+      tapered = generate(subtype: subtype, variation: variation, level: level, duration: duration, load_adjustments: { "main_set_factor" => 0.6 })
+      expect(tapered.name).to eq("#{Training::Rules::SUBTYPE_NAMES.fetch(subtype)} tapered intervals")
+      expect(tapered.steps.sum(&:duration_seconds)).to eq(expected_seconds)
+      expect(tapered.steps.map(&:duration_seconds)).to all(be >= 30)
+      expect(tapered.steps.map { |step| step.duration_seconds % 30 }).to all(eq(0))
+      expect(tapered.steps.map(&:target_high_pct_ftp)).to all(be <= 120)
+      expect(tapered.steps.filter_map(&:end_target_high_pct_ftp)).to all(be <= 120)
+      expect(serialize(tapered)[:description].lines.count).to eq(tapered.steps.count)
+
+      returned = generate(subtype: subtype, variation: variation, level: level, duration: duration, load_adjustments: { "return_target_band" => [ 78, 87 ] })
+      expect(returned.steps.sum(&:duration_seconds)).to eq(expected_seconds)
+      returned.steps.each do |step|
+        targets = [ step.target_low_pct_ftp, step.target_high_pct_ftp, step.end_target_low_pct_ftp, step.end_target_high_pct_ftp ].compact
+        expect(targets).to all(be <= 87)
+        expect(targets).to all(be >= 78) if step.group_key == "main"
+      end
+      expect(serialize(returned)[:description].lines.count).to eq(returned.steps.count)
+
+      filler = generate(subtype: subtype, variation: variation, level: level, duration: duration, load_adjustments: { "easy_filler" => true })
+      expect(filler.steps.sum(&:duration_seconds)).to eq(expected_seconds)
+      expect(filler.reason_codes).to include("short_main_set")
+      expect(filler.steps.select { |step| step.group_key == "filler" }).not_to be_empty if duration >= 45
+      expect(serialize(filler)[:description].lines.count).to eq(filler.steps.count)
     end
-
-    filler = generate(subtype: subtype, variation: variation, level: 5, duration: 90, load_adjustments: { "easy_filler" => true })
-    expect(filler.steps.sum(&:duration_seconds)).to eq(5400)
-    expect(filler.reason_codes).to include("short_main_set")
-    expect(filler.steps.select { |step| step.group_key == "filler" }).not_to be_empty
-    expect(serialize(filler)[:description]).not_to be_empty
   end
 
   describe "Tempo archetypes" do
