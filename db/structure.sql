@@ -1583,6 +1583,7 @@ ALTER TABLE ONLY public.activities
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261223225000'),
 ('20261114170000'),
 ('20261114150000'),
 ('20261114120000'),
