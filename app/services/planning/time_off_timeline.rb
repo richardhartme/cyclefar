@@ -39,6 +39,15 @@ module Planning
       ReturnRamp.new(ends_on: period.ends_on, days: period.return_ramp_days).stage_on(date)
     end
 
+    # Breaks and return-ramp stages 1-3 replace normal intensity prescriptions
+    # and must not consume a subtype's deterministic archetype cycle.
+    def suppresses_archetype_cycle?(date)
+      return true if break_on(date)
+
+      period = ramp_period_for(date)
+      period ? ramp_stage(period, date) < Rules::RETURN_RAMP_FINAL_STAGE : false
+    end
+
     private
 
     def ramp_covers?(period, date)

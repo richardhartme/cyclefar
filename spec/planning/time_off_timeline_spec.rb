@@ -72,4 +72,15 @@ RSpec.describe Planning::TimeOffTimeline do
       expect(timeline.ramp_stage(holiday, monday + 10)).to be_nil
     end
   end
+
+  describe "#suppresses_archetype_cycle?" do
+    it "is true on break days and return-ramp stages 1-3, and false on stage 4 and normal days" do
+      suppressed = (0..32).select { |day| timeline.suppresses_archetype_cycle?(monday + day) }
+
+      # holiday break: 7..9; illness break: 21..23; illness ramp stages 0..2: 24..29 (day 30 is stage 3 / final stage)
+      expect(suppressed).to eq((7..9).to_a + (21..29).to_a)
+      expect(timeline.suppresses_archetype_cycle?(monday + 30)).to be(false)
+      expect(timeline.suppresses_archetype_cycle?(monday + 10)).to be(false)
+    end
+  end
 end
