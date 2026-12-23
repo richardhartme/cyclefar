@@ -2,7 +2,7 @@
 
 Acceptance criteria for the application as built. Reference the IDs in RSpec descriptions and commits. Deliberately absent features are stated as such.
 
-**Known gaps:** progression bias is stored globally, not per family (TRAINING_ENGINE.md §32), and live SMTP delivery has not been verified. Garmin Connect import ([§17](#17-garmin-connect)) is accepted in [ADR 0002](adr/0002-garmin-connect-activity-import.md); Stage 1 (enablement, the Settings key, the import, ride matching and calendar display) is built. See [ARCHITECTURE.md](ARCHITECTURE.md) for how each requirement is implemented.
+**Known gaps:** progression bias is stored globally, not per family (TRAINING_ENGINE.md §32), and live SMTP delivery has not been verified. Garmin Connect import ([§17](#17-garmin-connect)) is accepted in [ADR 0002](adr/0002-garmin-connect-activity-import.md); Stage 1 (enablement, the Settings key, the import, ride matching and calendar display) is built. The v1.1 workout library expansion (per-subtype intensity structural archetypes, five endurance profiles, deterministic intensity archetype cycling and `engine_version = "v1.1"`) is specified in [TRAINING_ENGINE.md](TRAINING_ENGINE.md) (§14.1, §15, §20) and WKO-002 / WKO-004 / WKO-009, but is not yet built; until then intensity subtypes use `standard` / `redistributed_recovery`, endurance uses three profiles (`sustained`, `alternating`, `undulating`) and plans persist `engine_version = "v1"`. See [ARCHITECTURE.md](ARCHITECTURE.md) for how each requirement is implemented.
 
 ## 0. Product identity
 

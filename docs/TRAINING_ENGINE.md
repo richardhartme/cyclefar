@@ -11,6 +11,7 @@ The application implements these rules except where noted below or in a section.
 - Accepted progression bias is stored globally, not per family or subtype (§32), and does not drive subtype substitution (§11). Pattern detection itself uses the comparable family (§30).
 - Openers record feedback but never drive progression adaptation, because no opener RPE band is defined.
 - Ridden activities, whether uploaded or imported from Garmin Connect, are display only and never feed the engine (§26, [ADR 0002](adr/0002-garmin-connect-activity-import.md)).
+- The v1.1 workout library expansion (§14.1 per-subtype intensity archetypes, five endurance profiles in §15, deterministic intensity archetype cycling and `redistributed_recovery` retirement in §20, and `engine_version = "v1.1"`) is specified here but not yet built; until implemented, `Training::Rules` retains `ENGINE_VERSION = "v1"`, `standard` / `redistributed_recovery` for intensity subtypes, and three endurance profiles.
 
 Constants live in `Training::Rules` and `Planning::Rules`. See [ARCHITECTURE.md](ARCHITECTURE.md) for how each rule is implemented and [UX.md](UX.md) for presentation.
 
@@ -448,7 +449,7 @@ Over: 102–108%.
 
 ### 14.1 Structural archetypes (v1.1)
 
-Each intensity subtype defines 3–4 deterministic structural archetypes (`variation_key` values) anchored to its 7-level ladder and short main-set fallback (`SHORT_MAIN_SETS`). Archetypes are original CycleFar procedural definitions informed by established cycling-training protocols and audited against open cycling workout libraries, keeping every step `>= 30s`, every target `<= 120%` FTP, and total main-set duration aligned to `standard` so `ExactDurationFitter` makes consistent level-fit decisions across durations.
+Each intensity subtype defines 3–4 deterministic structural archetypes (`variation_key` values) anchored to its 7-level ladder and short main-set fallback (`SHORT_MAIN_SETS`). Archetypes are original CycleFar procedural definitions informed by established cycling-training protocols and audited against open cycling workout libraries, keeping every step `>= 30s`, every target `<= 120%` FTP, and total main-set duration aligned to `standard` (exact, or 30 seconds shorter on half-minute micro-interval sets) so `ExactDurationFitter` makes consistent level-fit decisions across durations.
 
 Every non-standard archetype is calibrated across levels 1–7 and integer durations 30–120 minutes to stay within `±5%` TSS and `±0.03` IF of `standard` at the same duration, and must support `load_adjustments` (`lower_targets`, `main_set_factor`, `return_target_band`, `easy_filler`).
 
@@ -518,7 +519,7 @@ Declared per-subtype variation keys (in cycling and `Same`-shuffle order):
 | 3 | 3 x 5 | 113–119% | 55–63% | 3 min | 27.0 min |
 | 4 | 3 x 6 | 113–119% | 55–63% | 3.5 min | 32.5 min |
 | 5 | 4 x 5 | 111–117% | 55–63% | 2.5 min | 35.5 min |
-| 6 | 3 x 6 | 110–116% | 55–63% | 4.5 min | 34.5 min |
+| 6 | 3 x 7 | 108–114% | 55–63% | 2.5 min | 35.0 min |
 | 7 | 4 x 6 | 110–116% | 55–63% | 3.5 min | 44.5 min |
 
 - **`hard_start`**: same repetitions, block minutes and inter-block recovery as `standard`. Each interval opens with a fast-start `VO2 hard start` (`30s` on 2-minute intervals; `60s` on 3–5 minute intervals) at `[min(base_low + 4, 116), min(base_high + 4, 120)]` (`<= 120%` FTP) and settles into `VO2 settle` for the remaining seconds at `[base_low - 2, base_high - 2]` (both `group_key: "main"`). Applies to `SHORT_MAIN_SETS` identically.
@@ -562,7 +563,25 @@ Across all 7 progression levels and every integer duration from 30 to 120 minute
 | `over_under` | `tight` | 2.43% | 0.0104 |
 | `over_under` | `ramped` | 1.73% | 0.0075 |
 
-Short-duration fitting (30–45 minutes) uses each archetype's own compact `SHORT_MAIN_SETS` form above; if a future archetype cannot fit at a requested short duration, fall back to `standard`.
+Short-duration fitting (30–45 minutes) uses each archetype's verified `SHORT_MAIN_SETS` form above.
+
+#### Main-set summaries (`main_set_summary`)
+
+Format half-minute values with one decimal (e.g. `2.5`, `7.5`) and whole minutes as integers:
+
+| Archetype | `main_set_summary` format |
+|---|---|
+| `standard` | `<reps> x <mins> min, <rec> min recovery between blocks` (Over-Unders appends ` (<under> min under / <over> min over)`) |
+| `tempo` / `surges` | `<reps> x <mins> min tempo with 30 sec surges every <cycle> min, <rec> min recovery between blocks` |
+| `sweet_spot` / `bursts` | `<reps> x <mins> min sweet spot with 30 sec threshold bursts every <cycle> min, <rec> min recovery between blocks` |
+| `tempo`, `sweet_spot`, `threshold` / `broken` | `<reps> x (2 x <half> min with <float> easy float), <inter_rec> min recovery between sets` |
+| `tempo`, `threshold` / `pyramid` | `<b1>-<b2>-... min pyramid, <rec> min recovery between blocks` |
+| `sweet_spot`, `threshold` / `progressive` | `<reps> x <mins> min progressive ramp, <rec> min recovery between blocks` |
+| `vo2_max` / `micro_intervals` | `<sets> x (<reps> x 60 sec on / 30 sec off), <set_rec> min recovery between sets` |
+| `vo2_max` / `hard_start` | `<reps> x <mins> min (<surge_s> sec hard start + settle), <rec> min recovery between blocks` |
+| `vo2_max` / `descending` | `<b1>-<b2>-... min descending intervals, <rec> min recovery between blocks` |
+| `over_under` / `tight` | `<reps> x <mins> min (1 min under / 1 min over), <rec> min recovery between blocks` |
+| `over_under` / `ramped` | `<reps> x <mins> min ramped over-unders (<under> min up / <over> min down), <rec> min recovery between blocks` |
 
 ## 15. Endurance workouts
 
@@ -583,7 +602,7 @@ When a new endurance workout is materialised, manually added, or explicitly sele
 - `progressive`: one continuous ramp rising from 64–68% to 70–74% FTP across the main set (`main_set_summary`: `Progressive endurance from 64–68% to 70–74% FTP`);
 - `stepped_pyramid`: five symmetric steady blocks (`Low endurance` 64–68% → `Mid endurance` 67–71% → `Upper endurance` 70–74% → `Mid endurance` 67–71% → `Low endurance` 64–68%) distributing the main-set duration in 30-second increments (`main_set_summary`: `Stepped endurance pyramid through 64–74% FTP`).
 
-Alternating and undulating profiles use an even number of roughly five-minute blocks, distributing the available main-set duration in 30-second increments. `stepped_pyramid` divides `(main_set_seconds / 30)` across its five steps and allocates any remainder (`0..4` 30-second units) symmetrically: `[0, 0, 0, 0, 0]`, `[0, 0, 1, 0, 0]`, `[0, 1, 0, 1, 0]`, `[0, 1, 1, 1, 0]`, `[1, 1, 0, 1, 1]`. Across 30–180 minutes, `progressive` stays within +1.6% TSS and `stepped_pyramid` within +0.2% TSS of `sustained`. All five profiles retain the usual warm-up, cool-down and exact total duration.
+Alternating and undulating profiles use an even number of roughly five-minute blocks, distributing the available main-set duration in 30-second increments. `stepped_pyramid` divides `(main_set_seconds / 30)` across its five steps and allocates any remainder (`0..4` 30-second units) symmetrically: `[0, 0, 0, 0, 0]`, `[0, 0, 1, 0, 0]`, `[0, 1, 0, 1, 0]`, `[0, 1, 1, 1, 0]`, `[1, 1, 0, 1, 1]`. Across 30–180 minutes, `progressive` stays within +1.6% TSS and `stepped_pyramid` within ±0.3% TSS of `sustained`. All five profiles retain the usual warm-up, cool-down and exact total duration.
 
 This is an explicit exception to deterministic workout selection. Persist the chosen variation and canonical steps; ordinary requests must not redraw structured or completed workouts. Forecasts use the sustained profile deterministically and actual metrics are recalculated on materialisation. Same shuffle cycles `sustained → alternating → undulating → progressive → stepped_pyramid → sustained`; duration changes retain the chosen profile. Copying retains the original structure.
 
@@ -689,16 +708,12 @@ Variation keys describe the profile and are declared per subtype in `Training::R
 
 - recovery: `steady`, `gentle_ramp`;
 - endurance: `sustained`, `alternating`, `undulating`, `progressive`, `stepped_pyramid`;
-- tempo: `standard`, `surges`, `broken`, `pyramid`;
-- sweet spot: `standard`, `bursts`, `progressive`, `broken`;
-- threshold: `standard`, `broken`, `progressive`, `pyramid`;
-- VO2 Max: `standard`, `micro_intervals`, `hard_start`, `descending`;
-- over-unders: `standard`, `tight`, `ramped`;
+- intensity subtypes (`tempo`, `sweet_spot`, `threshold`, `vo2_max`, `over_under`): declared per subtype in §14.1;
 - openers: `activation`.
 
 ### Deterministic archetype cycling in plan generation
 
-During plan generation (`PlanBuilder`), intensity prescriptions cycle deterministically through their subtype's declared variation keys using a zero-based per-subtype chronological ordinal across the plan (`keys[ordinal % keys.length]`): the first scheduled Threshold workout uses `standard`, the second `broken`, the third `progressive`, the fourth `pyramid`, the fifth `standard`, and so on. Persist the chosen `variation_key` on the outline so preview forecasts and materialised sessions match deterministically. Return-to-training stage 3 Tempo uses `standard`. Endurance continues to use `sustained` for forecasts and the random-once-and-persisted rule in §15 on materialisation.
+During plan generation (`PlanBuilder`), normal intensity prescriptions cycle deterministically through their subtype's declared variation keys (§14.1) using a zero-based per-subtype chronological ordinal across the plan (`keys[ordinal % keys.length]`): the first scheduled Threshold workout uses `standard`, the second `broken`, the third `progressive`, the fourth `pyramid`, the fifth `standard`, and so on. Persist the chosen `variation_key` on the outline so preview forecasts and materialised sessions match deterministically. Tapered intensity sessions (`taper_reduced_intensity`) and return-to-training stage 3 Tempo use `standard` and do not advance the archetype cycle. Endurance continues to use `sustained` for forecasts and the random-once-and-persisted rule in §15 on materialisation.
 
 ### Legacy `redistributed_recovery` retirement
 
@@ -707,8 +722,8 @@ During plan generation (`PlanBuilder`), intensity prescriptions cycle determinis
 Target tolerance for Same shuffle:
 
 - duration: identical;
-- TSS: preferably within ±5%;
-- IF: preferably within ±0.03;
+- TSS: within ±5% of `standard` (calibrated across levels 1–7);
+- IF: within ±0.03 of `standard` (calibrated across levels 1–7);
 - subtype: identical.
 
 If no alternate structure can satisfy tolerance, use the closest valid variation and show its metrics before applying.
@@ -728,7 +743,7 @@ These actions are directional in total planned load:
 
 For example, 60-minute Over-Unders level 3 is approximately 64.2 TSS. Easier skips level 2 (68.2 TSS) and selects level 1 (59.4 TSS). Recovery profile differences may be too small to change displayed TSS, in which case the action reports the limit.
 
-For a normal 60-minute Endurance workout, alternating is approximately 44.94 TSS (displayed as 45), undulating 44.81 (45), progressive 44.80 (45), stepped pyramid 44.20 (44) and sustained 44.16 (44). Easier from alternating selects sustained; another Easier press reports the limit. Harder from sustained selects alternating in the declared profile order (`sustained → alternating → undulating → progressive → stepped_pyramid`). The selector takes the first qualifying profile, rather than sorting all profiles by TSS. It does not repeatedly lower aerobic power targets; further reductions require Shorter or Change workout.
+For a normal 60-minute Endurance workout, alternating is approximately 44.94 TSS (displayed as 45), undulating 44.81 (45), progressive 44.80 (45), sustained 44.16 (44) and stepped pyramid 44.13 (44). Easier from alternating selects sustained; another Easier press reports the limit. Harder from sustained selects alternating in the declared profile order (`sustained → alternating → undulating → progressive → stepped_pyramid`). The selector takes the first qualifying profile, rather than sorting all profiles by TSS. It does not repeatedly lower aerobic power targets; further reductions require Shorter or Change workout.
 
 The implementation branches on subtype membership in `Training::Rules::LADDERS` in `Workouts::DirectionalAdjustment#candidate_levels`. Aerobic candidates use a single internal level-1 generator argument; `ExactDurationFitter#fit_aerobic` ignores the ladder and returns a `nil` progression level. See the [manual adjustment sequence](diagrams/sequence-cyclefar-directional-adjustment.puml) and its [rendered diagram](diagrams/png/sequence-cyclefar-directional-adjustment.png).
 
