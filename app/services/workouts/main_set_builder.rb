@@ -44,7 +44,7 @@ module Workouts
 
     def build_standard
       rules = Training::Rules
-      repetitions, minutes, recovery = ladder_entry(subtype: @subtype, level: @level, shortened: @shortened)
+      repetitions, minutes, recovery = ladder_entry
       steps = []
       repetitions.times do |index|
         steps.concat(work_steps(minutes, index + 1))
@@ -95,7 +95,7 @@ module Workouts
             steady("Over", over * 60, rules::TARGETS[:over], "main", iteration) ]
         end.flatten
       else
-        target = @subtype == :vo2_max ? rules::VO2_TARGETS.fetch(minutes * 60) : base_target(subtype: @subtype, level: @level, shortened: @shortened)
+        target = @subtype == :vo2_max ? rules::VO2_TARGETS.fetch(minutes * 60) : base_target
         [ steady(rules::SUBTYPE_NAMES.fetch(@subtype), minutes * 60, target, "main", iteration) ]
       end
     end
