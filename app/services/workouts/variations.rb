@@ -1,6 +1,7 @@
 module Workouts
   # Manages active and legacy variation keys per workout subtype.
   module Variations
+    # Active variation keys used for new generation and cycling.
     def self.keys_for(subtype)
       rules = Training::Rules
       key = subtype&.to_sym
@@ -15,6 +16,7 @@ module Workouts
       end
     end
 
+    # Active plus retired legacy keys accepted when reconstructing persisted workouts.
     def self.supported_keys_for(subtype)
       keys_for(subtype) + legacy_keys_for(subtype)
     end

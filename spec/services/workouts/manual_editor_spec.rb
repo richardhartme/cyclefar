@@ -1,28 +1,12 @@
 require "rails_helper"
 
-RSpec.describe Workouts::ManualEditor, type: :service do
+RSpec.describe Workouts::ManualEditor, type: :service, generated_workouts: true do
   let(:plan) { create(:training_plan) }
   let(:phase) { create(:plan_phase, training_plan: plan, ends_on: plan.ends_on) }
-  let(:workout) { create(:planned_workout, :structured, training_plan: plan, plan_phase: phase, subtype: :threshold, intent: :threshold, progression_level: 3, variation_key: "standard", scheduled_on: plan.starts_on + 1) }
-
-  before do
-    definition = Workouts::Generator.new(subtype: :threshold, duration_minutes: 60, progression_level: 3, phase: :base, goal: :increase_ftp, discipline: :road, variation_key: "standard").call
-    metrics = Metrics::WorkoutCalculator.new(steps: definition.steps, ftp_watts: plan.initial_ftp_watts).call
-    workout.workout_steps.destroy_all
-    workout.assign_attributes(name: definition.name, purpose: definition.purpose, estimated_np_watts: metrics.estimated_np_watts, estimated_if: metrics.estimated_if, estimated_tss: metrics.estimated_tss, estimated_work_kj: metrics.estimated_work_kj)
-    definition.steps.each { |step| workout.workout_steps.build(step.to_h) }
-    workout.save!
-  end
+  let(:workout) { generated_workout(plan: plan, phase: phase, date: plan.starts_on + 1, subtype: :threshold, level: 3, variation: "standard") }
 
   it "WKO-004 shuffles Same deterministically while preserving subtype, duration and approximate load" do
-    endurance = create(:planned_workout, :structured, training_plan: plan, plan_phase: phase, subtype: :endurance, intent: :endurance, progression_level: nil, variation_key: "sustained", scheduled_on: plan.starts_on + 2)
-    definition = Workouts::Generator.new(subtype: :endurance, duration_minutes: 60, phase: :base, goal: :increase_ftp, discipline: :road, variation_key: "sustained").call
-    metrics = Metrics::WorkoutCalculator.new(steps: definition.steps, ftp_watts: plan.initial_ftp_watts).call
-    endurance.workout_steps.destroy_all
-    endurance.assign_attributes(name: definition.name, purpose: definition.purpose, estimated_np_watts: metrics.estimated_np_watts, estimated_if: metrics.estimated_if, estimated_tss: metrics.estimated_tss, estimated_work_kj: metrics.estimated_work_kj)
-    definition.steps.each { |step| endurance.workout_steps.build(step.to_h) }
-    endurance.save!
-
+    endurance = generated_workout(plan: plan, phase: phase, date: plan.starts_on + 2, subtype: :endurance, variation: "sustained")
     before = endurance.estimated_tss
     described_class.new(endurance).apply!(action: :same)
     expect(endurance.reload).to have_attributes(subtype: "endurance", duration_minutes: 60, variation_key: "alternating")
