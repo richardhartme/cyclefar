@@ -38,13 +38,15 @@ RSpec.describe "Endurance profiles" do
 
   describe "progressive profile" do
     it "builds a single continuous ramp from 64–68% to 70–74% FTP in AerobicSetBuilder" do
-      steps = Workouts::AerobicSetBuilder.new(
+      result = Workouts::AerobicSetBuilder.new(
         subtype: :endurance,
         duration_seconds: 2820,
         variation_key: "progressive").call
 
-      expect(steps.size).to eq(1)
-      expect(steps.sole).to have_attributes(
+      expect(result).to be_a(Workouts::AerobicSetBuilder::Definition)
+      expect(result.summary).to eq("Progressive endurance from 64–68% to 70–74% FTP")
+      expect(result.steps.size).to eq(1)
+      expect(result.steps.sole).to have_attributes(
         kind: "ramp",
         label: "Progressive endurance",
         duration_seconds: 2820,
@@ -89,7 +91,12 @@ RSpec.describe "Endurance profiles" do
       end
     end
 
-    it "respects lower_targets and return_target_band load adjustments" do
+    it "respects lower_targets, return_target_band and easy_filler load adjustments" do
+      baseline = Workouts::Generator.new(
+        subtype: :endurance,
+        duration_minutes: 60,
+        variation_key: "progressive").call
+
       lowered = Workouts::Generator.new(
         subtype: :endurance,
         duration_minutes: 60,
@@ -116,6 +123,16 @@ RSpec.describe "Endurance profiles" do
         end_target_low_pct_ftp: 68.0,
         end_target_high_pct_ftp: 68.0)
       expect(bounded.main_set_summary).to include("55–68% FTP")
+
+      filled = Workouts::Generator.new(
+        subtype: :endurance,
+        duration_minutes: 60,
+        variation_key: "progressive",
+        load_adjustments: { "easy_filler" => true }).call
+      expect(filled.steps).to eq(baseline.steps)
+      expect(filled.steps.sum(&:duration_seconds)).to eq(60 * 60)
+      expect(filled.main_set_summary).to eq(baseline.main_set_summary)
+      expect(filled.load_adjustments).to eq("easy_filler" => true)
     end
   end
 
@@ -128,11 +145,14 @@ RSpec.describe "Endurance profiles" do
       1620 => [ 330, 330, 300, 330, 330 ]
     }.each do |duration_seconds, expected_durations|
       it "distributes #{duration_seconds}s symmetrically across five steady steps" do
-        steps = Workouts::AerobicSetBuilder.new(
+        result = Workouts::AerobicSetBuilder.new(
           subtype: :endurance,
           duration_seconds: duration_seconds,
           variation_key: "stepped_pyramid").call
+        steps = result.steps
 
+        expect(result).to be_a(Workouts::AerobicSetBuilder::Definition)
+        expect(result.summary).to eq("Stepped endurance pyramid through 64–74% FTP")
         expect(steps.map(&:duration_seconds)).to eq(expected_durations)
         expect(steps.map(&:kind)).to eq(%w[steady steady steady steady steady])
         expect(steps.map(&:group_key)).to eq(%w[main main main main main])
@@ -183,7 +203,12 @@ RSpec.describe "Endurance profiles" do
       end
     end
 
-    it "respects lower_targets and return_target_band load adjustments" do
+    it "respects lower_targets, return_target_band and easy_filler load adjustments" do
+      baseline = Workouts::Generator.new(
+        subtype: :endurance,
+        duration_minutes: 60,
+        variation_key: "stepped_pyramid").call
+
       lowered = Workouts::Generator.new(
         subtype: :endurance,
         duration_minutes: 60,
@@ -214,6 +239,16 @@ RSpec.describe "Endurance profiles" do
           [ 64.0, 68.0 ]
         ])
       expect(bounded.main_set_summary).to include("55–68% FTP")
+
+      filled = Workouts::Generator.new(
+        subtype: :endurance,
+        duration_minutes: 60,
+        variation_key: "stepped_pyramid",
+        load_adjustments: { "easy_filler" => true }).call
+      expect(filled.steps).to eq(baseline.steps)
+      expect(filled.steps.sum(&:duration_seconds)).to eq(60 * 60)
+      expect(filled.main_set_summary).to eq(baseline.main_set_summary)
+      expect(filled.load_adjustments).to eq("easy_filler" => true)
     end
   end
 
