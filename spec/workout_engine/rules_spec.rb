@@ -51,8 +51,26 @@ RSpec.describe "V1 workout prescriptions" do
             else
               upper ? [ 95, 100 ] : [ 95, 102 ]
             end
-          when :vo2_max then { 120 => [ 112, 118 ], 180 => [ 110, 116 ], 240 => [ 108, 114 ], 300 => [ 106, 112 ] }.fetch(step.duration_seconds)
-          when :over_under then step.label == "Under" ? [ 88, 94 ] : [ 102, 108 ]
+          when :vo2_max
+            case key
+            when "micro_intervals" then [ 108, 120 ]
+            when "hard_start" then step.label == "VO2 hard start" ? [ 110, 120 ] : [ 104, 116 ]
+            when "descending"
+              case step.duration_seconds
+              when ..90 then [ 114, 120 ]
+              when 91..150 then [ 112, 118 ]
+              when 151..210 then [ 110, 116 ]
+              when 211..270 then [ 108, 114 ]
+              else [ 106, 112 ]
+              end
+            else { 120 => [ 112, 118 ], 180 => [ 110, 116 ], 240 => [ 108, 114 ], 300 => [ 106, 112 ] }.fetch(step.duration_seconds)
+            end
+          when :over_under
+            case key
+            when "tight" then step.label == "Under" ? [ 85, 91 ] : [ 99, 105 ]
+            when "ramped" then [ 86, 106 ]
+            else step.label == "Under" ? [ 88, 94 ] : [ 102, 108 ]
+            end
           end
           expect(step.target_low_pct_ftp).to be >= band[0]
           expect(step.target_high_pct_ftp).to be <= band[1]

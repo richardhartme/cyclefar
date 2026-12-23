@@ -14,7 +14,12 @@ module Workouts
       [ :sweet_spot, "broken" ] => Archetypes::Broken,
       [ :threshold, "broken" ] => Archetypes::Broken,
       [ :threshold, "progressive" ] => Archetypes::Progressive,
-      [ :threshold, "pyramid" ] => Archetypes::Pyramid
+      [ :threshold, "pyramid" ] => Archetypes::Pyramid,
+      [ :vo2_max, "micro_intervals" ] => Archetypes::Vo2Max,
+      [ :vo2_max, "hard_start" ] => Archetypes::Vo2Max,
+      [ :vo2_max, "descending" ] => Archetypes::Vo2Max,
+      [ :over_under, "tight" ] => Archetypes::OverUnder,
+      [ :over_under, "ramped" ] => Archetypes::OverUnder
     }.freeze
 
     def initialize(subtype:, progression_level:, variation_key:, shortened: false, work_factor: 1.0)
@@ -27,7 +32,11 @@ module Workouts
 
     def call
       built = if (builder = ARCHETYPE_BUILDERS[[ @subtype, @variation_key ]])
-        builder.new(subtype: @subtype, progression_level: @level, shortened: @shortened).call
+        builder.new(
+          subtype: @subtype,
+          progression_level: @level,
+          variation_key: @variation_key,
+          shortened: @shortened).call
       else
         build_standard
       end

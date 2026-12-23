@@ -44,8 +44,8 @@ module Training
       tempo: %w[standard surges broken pyramid],
       sweet_spot: %w[standard bursts progressive broken],
       threshold: %w[standard broken progressive pyramid],
-      vo2_max: %w[standard],
-      over_under: %w[standard])
+      vo2_max: %w[standard micro_intervals hard_start descending],
+      over_under: %w[standard tight ramped])
     LEGACY_INTENSITY_VARIATION_KEYS = %w[redistributed_recovery].freeze
     RECOVERY_VARIATION_KEYS = %w[steady gentle_ramp].freeze
     OPENER_VARIATION_KEYS = %w[activation].freeze
@@ -73,6 +73,47 @@ module Training
     UPPER_THRESHOLD_LEVEL = 5
     UPPER_THRESHOLD_TARGET = [ 95, 100 ].freeze
     VO2_TARGETS = deep_freeze(120 => [ 112, 118 ], 180 => [ 110, 116 ], 240 => [ 108, 114 ], 300 => [ 106, 112 ])
+    VO2_MICRO_ON_SECONDS = 60
+    VO2_MICRO_OFF_SECONDS = 30
+    VO2_MICRO_OFF_TARGET = [ 55, 63 ].freeze
+    VO2_MICRO_INTERVALS = deep_freeze(
+      [
+        { sets: 3, reps: 3, target: [ 114, 120 ], recovery_seconds: 300 },
+        { sets: 3, reps: 4, target: [ 114, 120 ], recovery_seconds: 300 },
+        { sets: 3, reps: 5, target: [ 113, 119 ], recovery_seconds: 180 },
+        { sets: 3, reps: 6, target: [ 113, 119 ], recovery_seconds: 210 },
+        { sets: 4, reps: 5, target: [ 111, 117 ], recovery_seconds: 150 },
+        { sets: 3, reps: 7, target: [ 108, 114 ], recovery_seconds: 150 },
+        { sets: 4, reps: 6, target: [ 110, 116 ], recovery_seconds: 210 }
+      ])
+    SHORT_VO2_MICRO_INTERVALS = deep_freeze(sets: 2, reps: 4, target: [ 114, 120 ], recovery_seconds: 360)
+    VO2_HARD_START = deep_freeze(
+      short_interval_seconds: 120,
+      short_surge_seconds: 30,
+      long_surge_seconds: 60,
+      surge_delta: 4,
+      surge_low_cap: 116,
+      surge_high_cap: 120,
+      settle_delta: -2)
+    VO2_DESCENDING_TARGET_BANDS = deep_freeze(
+      [
+        [ 90, [ 114, 120 ] ],
+        [ 150, [ 112, 118 ] ],
+        [ 210, [ 110, 116 ] ],
+        [ 270, [ 108, 114 ] ],
+        [ Float::INFINITY, [ 106, 112 ] ]
+      ])
+    VO2_DESCENDING_LADDERS = deep_freeze(
+      [
+        { blocks_seconds: [ 180, 150, 120, 90, 60 ], recovery_seconds: 180 },
+        { blocks_seconds: [ 180, 180, 120, 120, 60, 60 ], recovery_seconds: 180 },
+        { blocks_seconds: [ 240, 210, 180, 150, 120 ], recovery_seconds: 180 },
+        { blocks_seconds: [ 240, 240, 180, 180, 120, 120 ], recovery_seconds: 180 },
+        { blocks_seconds: [ 300, 270, 240, 210, 180 ], recovery_seconds: 240 },
+        { blocks_seconds: [ 300, 270, 240, 180, 150 ], recovery_seconds: 240 },
+        { blocks_seconds: [ 300, 300, 240, 240, 240, 180 ], recovery_seconds: 240 }
+      ])
+    SHORT_VO2_DESCENDING = deep_freeze(blocks_seconds: [ 180, 120, 120, 60 ], recovery_seconds: 180)
     SUBTYPE_NAMES = deep_freeze(
       recovery: "Recovery",
       endurance: "Endurance",
@@ -115,6 +156,11 @@ module Training
     # Under/over minutes per cycle. Levels 5/7 continue the 3:1 pattern;
     # the 15-minute level 6 uses five 2:1 cycles, keeping all blocks exact.
     OVER_UNDER_CYCLES = deep_freeze([ [ 2, 1 ], [ 2, 1 ], [ 3, 1 ], [ 3, 1 ], [ 3, 1 ], [ 2, 1 ], [ 3, 1 ] ])
+    OVER_UNDER_TIGHT_SEGMENT_SECONDS = 60
+    OVER_UNDER_TIGHT_TARGETS = deep_freeze(under: [ 85, 91 ], over: [ 99, 105 ])
+    OVER_UNDER_RAMPED_TARGETS = deep_freeze(
+      under_to_over: [ [ 86, 90 ], [ 100, 104 ] ],
+      over_to_under: [ [ 102, 106 ], [ 88, 92 ] ])
 
     # Structural intensity archetype constants (§14.1).
     SURGE_SECONDS = 30

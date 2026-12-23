@@ -40,6 +40,11 @@ RSpec.describe "Deterministic workout variations" do
         expect(keys).to include("standard")
         expect(keys).not_to include("redistributed_recovery")
       end
+      expect(described_class.keys_for(:tempo)).to eq(%w[standard surges broken pyramid])
+      expect(described_class.keys_for(:sweet_spot)).to eq(%w[standard bursts progressive broken])
+      expect(described_class.keys_for(:threshold)).to eq(%w[standard broken progressive pyramid])
+      expect(described_class.keys_for(:vo2_max)).to eq(%w[standard micro_intervals hard_start descending])
+      expect(described_class.keys_for(:over_under)).to eq(%w[standard tight ramped])
       expect(described_class.keys_for(:recovery)).to eq(%w[steady gentle_ramp])
       expect(described_class.keys_for(:endurance)).to eq(%w[sustained alternating undulating progressive stepped_pyramid])
       expect(described_class.keys_for(:opener)).to eq(%w[activation])
@@ -80,8 +85,8 @@ RSpec.describe "Deterministic workout variations" do
         tempo: "surges",
         sweet_spot: "bursts",
         threshold: "broken",
-        vo2_max: "standard",
-        over_under: "standard"
+        vo2_max: "micro_intervals",
+        over_under: "tight"
       }
       expected_next.each do |subtype, expected|
         expect(described_class.next_key("redistributed_recovery", subtype: subtype)).to eq(expected)
