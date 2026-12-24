@@ -1,4 +1,12 @@
 module ApplicationHelper
+  # Calendar header line: goal, discipline for event plans only, and dates.
+  def plan_summary(plan)
+    parts = [ Planning::PreviewPresenter::GOAL_LABELS.fetch(plan.goal) ]
+    parts << Planning::PreviewPresenter::DISCIPLINE_LABELS.fetch(plan.discipline) if plan.event?
+    parts << [ plan.starts_on, plan.ends_on ].map { |date| date.strftime("%b %-d, %Y") }.join(" – ")
+    parts.join(" · ")
+  end
+
   def workout_ftp_watts(workout)
     return workout.completed_ftp_watts if workout.completed?
 
