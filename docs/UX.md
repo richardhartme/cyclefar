@@ -13,7 +13,7 @@ Keep navigation minimal:
 
 - Calendar (home)
 - Settings
-- When an active plan exists: Manage schedule / Add time off / Delete plan actions may sit in the calendar header rather than requiring a permanent nav item.
+- When an active plan exists: Change availability / Add time off / Delete plan actions sit in the calendar header's Manage plan menu rather than requiring a permanent nav item.
 
 No History page in V1.
 
@@ -172,11 +172,9 @@ Include:
 
 - plan goal summary; discipline only for event plans, including when displaying existing plans;
 - current FTP;
-- `Sync all structured workouts to Intervals.icu`;
+- `Sync to Intervals.icu`, the primary action, with the time of the last sync beneath it;
 - `Import from Garmin`, next to sync, only for the Garmin rider with a saved key, with the expiry warning under the header actions when it applies. It returns to the calendar with `Imported N, updated N, removed N.`, or guidance for a rejected or expired key, rate limiting or Garmin being unavailable;
-- `Change availability`;
-- `Add time off`;
-- destructive `Delete plan` in a secondary menu/action area; it is labelled `Archive plan` once the plan has completed workouts, which are retained.
+- a `Manage plan` menu holding `Change availability`, `Add time off` and, separated below them, destructive `Delete plan`; it is labelled `Archive plan` once the plan has completed workouts, which are retained.
 
 ### Weekly load chart
 

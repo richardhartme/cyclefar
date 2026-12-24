@@ -104,6 +104,28 @@ RSpec.describe "Home", type: :request do
     expect(TrainingPlan.find_by(id: plan.id)).to be_nil
   end
 
+  it "keeps sync in the calendar header and groups plan changes in the Manage plan menu" do
+    create(:training_plan, user: user, goal: "increase_ftp", starts_on: Date.new(2026, 12, 24), ends_on: Date.new(2027, 3, 23))
+
+    get root_path
+
+    html = Nokogiri::HTML(response.body)
+    trigger = html.css("button[popovertarget]").find { |button| button.text.include?("Manage plan") }
+    menu = html.at_css("##{trigger["popovertarget"]}[popover]")
+    expect(menu.css("a, button").map { |action| action.text.strip }).to eq([ "Change availability", "Add time off", "Delete plan" ])
+    expect(menu.at_css("form[action='#{intervals_icu_sync_path}']")).to be_nil
+    expect(html.at_css("form[action='#{intervals_icu_sync_path}'] button").text).to eq("Sync to Intervals.icu")
+    expect(html.at_css("h1 + p").text).to eq("Increase FTP · Dec 24, 2026 – Mar 23, 2027")
+  end
+
+  it "shows the discipline in the header for event plans" do
+    create(:training_plan, user: user, goal: "event", discipline: "mtb")
+
+    get root_path
+
+    expect(Nokogiri::HTML(response.body).at_css("h1 + p").text).to start_with("Prepare for an Event · MTB · ")
+  end
+
   it "archives a plan with completed workouts and labels the control accordingly" do
     plan = create(:training_plan, user: user)
     phase = create(:plan_phase, training_plan: plan)

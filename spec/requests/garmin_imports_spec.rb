@@ -46,7 +46,7 @@ RSpec.describe "Garmin import", type: :request do
 
       get root_path
 
-      expect(response.body).to include("Sync workouts to Intervals.icu")
+      expect(response.body).to include("Sync to Intervals.icu")
       expect(response.body).not_to include("Import from Garmin")
     end
 
